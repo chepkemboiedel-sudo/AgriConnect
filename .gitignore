@@ -2,6 +2,9 @@
 __pycache__/
 *.pyc
 agriconnect/data/agri.db
+agriconnect/data/eval_results.json
 .venv/
 # Office temporary / lock files (e.g. ~$deck.pptx)
 ~$*
+# Recorded videos (too large for git)
+*.mp4

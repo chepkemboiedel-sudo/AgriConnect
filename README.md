@@ -73,6 +73,26 @@ documents, and conversations (the API returns **403** on any cross-tenant read).
 
 ---
 
+## 2b. Evaluation & metrics (Update #2)
+
+Compare the three configurations — **model-only vs. retrieval vs. retrieval+tools** — on one
+labeled benchmark, and report accuracy per slice plus estimated model spend:
+
+```powershell
+python -m agriconnect.evaluate
+```
+
+This prints the comparison table and writes `agriconnect/data/eval_results.json`. The same results,
+plus live usage (tool usage, handoffs, token/cost totals), are shown in the app at **`/metrics`**.
+
+Current local result: accuracy **26% → 69% → 100%** as retrieval then tools are added, and
+retrieval+tools has the **lowest cost per resolved task** (the catalog tool answers product questions
+with no model call). Spend figures are *estimated* at gpt-4o-mini rates unless a real `OPENAI_API_KEY`
+is set — the local run makes no API calls.
+
+Key files: `benchmark.py` (labeled cases + scorer), `evaluate.py` (runs the 3 configs),
+`cost.py` (token→USD estimate), `agent.py` `respond(mode=...)` (one decision core, three modes).
+
 ## 3. Code walkthrough guide (for the video, ~3 min)
 
 Everything lives under `agriconnect/`. Suggested path to talk through:

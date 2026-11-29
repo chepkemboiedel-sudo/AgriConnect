@@ -81,6 +81,10 @@ def grounded_answer(question: str, sources: list[dict]) -> dict:
 
     ``insufficient`` is True when even the model could not answer from the
     sources, so the agent should abstain and hand off.
+
+    With no sources (the "model only" configuration), the local provider has
+    nothing to ground on and reports insufficient; a real model would instead
+    answer from its own parametric knowledge.
     """
     if config.PROVIDER == "openai":
         ans = _openai_answer(question, sources)
@@ -88,5 +92,8 @@ def grounded_answer(question: str, sources: list[dict]) -> dict:
             insufficient = "INSUFFICIENT_EVIDENCE" in ans
             return {"text": ans, "provider": "openai", "insufficient": insufficient}
     # local / fallback
+    if not sources:
+        return {"text": "I don't have approved information to answer that.",
+                "provider": "local", "insufficient": True}
     return {"text": _extractive_answer(question, sources),
             "provider": "local", "insufficient": False}

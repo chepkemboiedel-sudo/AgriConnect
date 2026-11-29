@@ -12,7 +12,13 @@ tool used, the sources, token/char counts, and whether it abstained.
 from __future__ import annotations
 import re
 
-from . import config, db, llm, retrieval
+from . import config, cost, db, llm, retrieval
+
+# The three configurations compared in the evaluation:
+#   model_only : no retrieval, no tools (raw model)
+#   retrieval  : document retrieval + grounding + abstention/handoff
+#   full       : retrieval + product tool + handoff (the live agent)
+MODES = ("model_only", "retrieval", "full")
 
 # ---- intent cues ---------------------------------------------------------
 _HUMAN_CUES = ("human", "talk to staff", "speak to staff", "real person",
@@ -87,103 +93,117 @@ def _rank_products(tenant_id: str, terms: list[str]) -> list[dict]:
     return [p for _, p in scored]
 
 
-def _handoff(tenant_id: str, conversation_id: int, reason: str, message: str,
-             extra_meta: dict | None = None) -> dict:
-    db.set_conversation_status(tenant_id, conversation_id, "waiting_staff")
-    db.create_handoff(tenant_id, conversation_id, reason)
-    meta = {"handoff": True, "reason": reason, "tool": None, "abstained": True}
-    if extra_meta:
-        meta.update(extra_meta)
-    return db.add_message(tenant_id, conversation_id, "assistant", message, meta)
+def _result(text, *, tool=None, sources=None, abstained=False, handoff=False,
+            reason=None, provider="local", tokens_in=0, tokens_out=0) -> dict:
+    return {
+        "text": text, "tool": tool, "sources": sources or [],
+        "abstained": abstained, "handoff": handoff, "reason": reason,
+        "provider": provider, "tokens_in": tokens_in, "tokens_out": tokens_out,
+    }
 
 
-def run_agent(tenant_id: str, conversation_id: int, user_text: str) -> dict:
-    """Process one customer message and return the assistant's reply message."""
-    # Persist the customer's message first (saved history).
-    db.add_message(tenant_id, conversation_id, "customer", user_text)
+def _product_answer(matches: list[dict]) -> str:
+    lines = []
+    for p in matches[:3]:
+        status = f"{p['stock']} {p['unit']} in stock" if p["stock"] > 0 else "out of stock"
+        lines.append(f"- {p['name']} ({p['sku']}): ${p['price']:.2f} per {p['unit']}, {status}")
+    return "Here's what I found in our catalog:\n" + "\n".join(lines)
 
-    steps = 0
 
-    # 1) Explicit human request -> hand off with context.
-    if _is_human_request(user_text):
-        return _handoff(
-            tenant_id, conversation_id, "customer_requested_human",
-            "Of course - I'm connecting you with a staff member. I've shared our "
-            "full conversation so they have the context.",
-        )
-
-    # 2) Product / catalog question -> product-lookup tool.
-    if _is_product_query(user_text):
-        steps += 1
-        terms = _product_terms(user_text)
-        matches = _rank_products(tenant_id, terms)
-        if matches:
-            lines = []
-            for p in matches[:3]:
-                status = f"{p['stock']} {p['unit']} in stock" if p["stock"] > 0 else "out of stock"
-                lines.append(f"- {p['name']} ({p['sku']}): ${p['price']:.2f} per {p['unit']}, {status}")
-            answer = "Here's what I found in our catalog:\n" + "\n".join(lines)
-            meta = {
-                "tool": "product_lookup", "steps": steps, "abstained": False,
-                "sources": [{"title": "Product catalog", "source": f"catalog:{m['sku']}",
-                             "score": 1.0} for m in matches[:3]],
-                "chars_in": len(user_text), "chars_out": len(answer),
-            }
-            return db.add_message(tenant_id, conversation_id, "assistant", answer, meta)
-        # No catalog match. If they clearly asked about price/stock, say the
-        # item isn't in this supplier's catalog and hand off; otherwise fall
-        # through to document retrieval (the question may be policy-related).
-        if any(cue in user_text.lower() for cue in _STRONG_PRODUCT_CUES):
-            return _handoff(
-                tenant_id, conversation_id, "product_not_found",
-                "I couldn't find that item in this supplier's catalog. I'm "
-                "connecting you with a staff member who can check for you.",
-                extra_meta={"tool": "product_lookup", "steps": steps},
-            )
-
-    # 3) Document-grounded answer (RAG) with abstention.
-    steps += 1
+def _retrieval_answer(tenant_id: str, user_text: str) -> dict:
+    """Shared retrieval + grounding + abstention path (used by retrieval & full)."""
     sources = retrieval.search(tenant_id, user_text)
     top_score = sources[0]["score"] if sources else 0.0
-
-    # Coverage gate: a confident answer needs the retrieved evidence to share
-    # at least two meaningful terms with the question. This stops a single
-    # incidental word (e.g. "next") from producing a false, unsupported answer.
     q_terms = set(retrieval.tokenize(user_text))
     evidence_terms: set[str] = set()
     for s in sources:
         evidence_terms |= set(retrieval.tokenize(s["text"]))
     overlap = len(q_terms & evidence_terms)
-
-    # Abstain when there is no evidence, the best match is weak, or the match
-    # rests on a single term that is not also strongly similar. A strong single
-    # term match (e.g. "drip") is allowed through.
     weak = (not sources
             or top_score < config.ABSTAIN_THRESHOLD
             or overlap == 0
             or (overlap < 2 and top_score < config.STRONG_SINGLE_TERM_SCORE))
     if weak:
-        return _handoff(
-            tenant_id, conversation_id, "insufficient_evidence",
+        return _result(
             "I don't have approved information to answer that confidently, so I'm "
             "handing you to a staff member with your question and what I checked.",
-            extra_meta={"tool": "doc_retrieval", "steps": steps,
-                        "top_score": round(top_score, 4),
-                        "sources": sources},
-        )
+            tool="doc_retrieval", sources=sources, abstained=True, handoff=True,
+            reason="insufficient_evidence")
 
-    result = llm.grounded_answer(user_text, sources)
-    if result["insufficient"]:
-        return _handoff(
-            tenant_id, conversation_id, "model_abstained",
+    res = llm.grounded_answer(user_text, sources)
+    if res["insufficient"]:
+        return _result(
             "I couldn't find a supported answer in our documents, so I'm bringing "
             "in a staff member who can help.",
-            extra_meta={"tool": "doc_retrieval", "steps": steps, "sources": sources},
-        )
+            tool="doc_retrieval", sources=sources, abstained=True, handoff=True,
+            reason="model_abstained")
+
+    # Model is actually invoked here: it receives the question + retrieved
+    # context and produces the answer, so this is where tokens are spent.
+    context = " ".join(s["text"] for s in sources)
+    return _result(res["text"], tool="doc_retrieval", sources=sources,
+                   provider=res["provider"],
+                   tokens_in=cost.estimate_tokens(user_text + " " + context),
+                   tokens_out=cost.estimate_tokens(res["text"]))
+
+
+def respond(tenant_id: str, user_text: str, mode: str = "full") -> dict:
+    """Decide a reply for one turn, in one of the three MODES. No DB writes.
+
+    Returns a result dict with text, tool, sources, abstained, handoff, reason,
+    provider, and estimated tokens_in / tokens_out (0 when no model call is made,
+    e.g. a catalog lookup or an abstention).
+    """
+    # model-only: no retrieval, no tools, no handoff. The raw model answers (or,
+    # locally, has nothing to ground on and abstains).
+    if mode == "model_only":
+        res = llm.grounded_answer(user_text, [])
+        return _result(res["text"], tool=None, abstained=res["insufficient"],
+                       provider=res["provider"],
+                       tokens_in=cost.estimate_tokens(user_text),
+                       tokens_out=cost.estimate_tokens(res["text"]))
+
+    # retrieval & full: explicit request for a human -> hand off.
+    if _is_human_request(user_text):
+        return _result(
+            "Of course - I'm connecting you with a staff member. I've shared our "
+            "full conversation so they have the context.",
+            tool=None, abstained=True, handoff=True, reason="customer_requested_human")
+
+    # full only: product / catalog question -> product-lookup tool (no model call).
+    if mode == "full" and _is_product_query(user_text):
+        matches = _rank_products(tenant_id, _product_terms(user_text))
+        if matches:
+            src = [{"title": "Product catalog", "source": f"catalog:{m['sku']}",
+                    "score": 1.0} for m in matches[:3]]
+            return _result(_product_answer(matches), tool="product_lookup", sources=src)
+        if any(cue in user_text.lower() for cue in _STRONG_PRODUCT_CUES):
+            return _result(
+                "I couldn't find that item in this supplier's catalog. I'm "
+                "connecting you with a staff member who can check for you.",
+                tool="product_lookup", abstained=True, handoff=True,
+                reason="product_not_found")
+        # otherwise fall through to document retrieval (may be a policy question)
+
+    return _retrieval_answer(tenant_id, user_text)
+
+
+def run_agent(tenant_id: str, conversation_id: int, user_text: str) -> dict:
+    """Process one live customer message (mode=full) and persist the reply."""
+    db.add_message(tenant_id, conversation_id, "customer", user_text)
+    r = respond(tenant_id, user_text, mode="full")
 
     meta = {
-        "tool": "doc_retrieval", "provider": result["provider"], "steps": steps,
-        "abstained": False, "sources": sources,
-        "chars_in": len(user_text), "chars_out": len(result["text"]),
+        "tool": r["tool"], "sources": r["sources"], "abstained": r["abstained"],
+        "provider": r["provider"],
+        "tokens_in": r["tokens_in"], "tokens_out": r["tokens_out"],
+        "cost_usd": round(cost.cost_usd(r["tokens_in"], r["tokens_out"]), 6),
+        "chars_in": len(user_text), "chars_out": len(r["text"]),
     }
-    return db.add_message(tenant_id, conversation_id, "assistant", result["text"], meta)
+    if r["handoff"]:
+        meta["handoff"] = True
+        meta["reason"] = r["reason"]
+        db.set_conversation_status(tenant_id, conversation_id, "waiting_staff")
+        db.create_handoff(tenant_id, conversation_id, r["reason"])
+
+    return db.add_message(tenant_id, conversation_id, "assistant", r["text"], meta)

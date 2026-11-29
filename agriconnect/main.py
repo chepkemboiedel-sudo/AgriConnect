@@ -5,6 +5,7 @@ request that touches tenant data goes through ``require_tenant`` /
 ``require_conversation``, which is where tenant isolation is enforced.
 """
 from __future__ import annotations
+import json
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -77,6 +78,24 @@ def health() -> dict:
 @app.get("/api/tenants")
 def tenants() -> list[dict]:
     return db.list_tenants()
+
+
+@app.get("/api/metrics")
+def metrics() -> dict:
+    """Live usage counts across all tenants (for the metrics dashboard)."""
+    return db.usage_metrics()
+
+
+@app.get("/api/eval")
+def eval_results() -> dict:
+    """Latest saved evaluation comparison, or a hint to run it."""
+    path = Path(config.DATA_DIR) / "eval_results.json"
+    if not path.exists():
+        return {"available": False,
+                "hint": "Run:  python -m agriconnect.evaluate"}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["available"] = True
+    return data
 
 
 @app.post("/api/conversations")
@@ -161,6 +180,11 @@ def chat_ui() -> FileResponse:
 @app.get("/inbox")
 def inbox_ui() -> FileResponse:
     return FileResponse(STATIC / "inbox.html")
+
+
+@app.get("/metrics")
+def metrics_ui() -> FileResponse:
+    return FileResponse(STATIC / "metrics.html")
 
 
 app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")

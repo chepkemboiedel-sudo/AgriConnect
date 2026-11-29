@@ -123,3 +123,29 @@ button.btn:disabled { opacity: .5; cursor: default; }
 .evidence h4 { margin: 0 0 6px; color: var(--forest-d); font-size: 13px; }
 .evidence .src { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--moss); }
 @media (max-width: 760px) { .inbox-grid { grid-template-columns: 1fr; } }
+
+/* metrics dashboard */
+.stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+.stat {
+  background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
+}
+.stat .num { font-size: 30px; font-weight: 800; color: var(--forest-d); line-height: 1.1; }
+.stat .lbl { font-size: 12px; color: var(--gray); margin-top: 4px; text-transform: uppercase; letter-spacing: .4px; }
+.stat .sub { font-size: 12px; color: var(--moss); margin-top: 2px; }
+
+table.grid { border-collapse: collapse; width: 100%; font-size: 14px; }
+table.grid th, table.grid td { padding: 9px 12px; text-align: center; border-bottom: 1px solid var(--line); }
+table.grid th { background: var(--forest); color: #fff; font-weight: 600; }
+table.grid th:first-child, table.grid td:first-child { text-align: left; font-weight: 600; }
+table.grid tr:last-child td { border-bottom: none; }
+.acc { font-weight: 700; border-radius: 6px; padding: 4px 0; display: block; }
+.bars { display: flex; gap: 10px; align-items: flex-end; height: 120px; margin: 10px 0 4px; }
+.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+.bar { width: 60%; background: var(--forest); border-radius: 6px 6px 0 0; min-height: 2px; }
+.bar.b1 { background: #B9C4AE; } .bar.b2 { background: var(--moss); } .bar.b3 { background: var(--forest); }
+.bar-val { font-size: 13px; font-weight: 700; color: var(--forest-d); margin-bottom: 4px; }
+.bar-lbl { font-size: 11px; color: var(--gray); margin-top: 6px; text-align: center; }
+.note-box { background: var(--cream); border: 1px dashed var(--moss); border-radius: 10px; padding: 10px 14px; font-size: 13px; color: var(--gray); margin-top: 8px; }
+.kv { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.kv:last-child { border-bottom: none; }
+.kv .k { color: var(--gray); } .kv .v { font-weight: 700; color: var(--ink); }

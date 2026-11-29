@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AgriConnect AI — Metrics & Evaluation</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="app">
+    <div class="brand">AgriConnect AI <small>metrics &amp; evaluation</small></div>
+    <div class="spacer"></div>
+    <a class="link" href="/" target="_blank" rel="noopener">Customer chat ↗</a>
+    <a class="link" href="/inbox" target="_blank" rel="noopener">Staff inbox ↗</a>
+  </header>
+
+  <div class="wrap" style="max-width:1000px">
+    <div class="card">
+      <h2>Configuration comparison — accuracy by test slice</h2>
+      <p class="muted" id="evalMeta">Loading…</p>
+      <div class="bars" id="overallBars"></div>
+      <div id="accTable"></div>
+      <div class="note-box" id="evalNote" style="display:none"></div>
+    </div>
+
+    <div class="card">
+      <h2>Estimated model spend</h2>
+      <p class="muted">Token usage per full benchmark run, priced at gpt-4o-mini published rates.</p>
+      <div id="costTable"></div>
+    </div>
+
+    <div class="card">
+      <h2>Live usage</h2>
+      <p class="muted">Across all suppliers, from real conversations in this running instance.</p>
+      <div class="stat-row" id="liveStats"></div>
+      <div class="inbox-grid">
+        <div><h3 style="color:#1E421F;font-size:15px;margin:4px 0">Tool usage</h3><div id="toolUsage"></div></div>
+        <div><h3 style="color:#1E421F;font-size:15px;margin:4px 0">Handoffs by reason</h3><div id="reasons"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/metrics.js"></script>
+</body>
+</html>

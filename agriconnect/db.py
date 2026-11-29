@@ -258,6 +258,63 @@ def create_handoff(tenant_id: str, conversation_id: int, reason: str) -> None:
         conn.close()
 
 
+def usage_metrics() -> dict:
+    """Aggregate live usage across all tenants for the metrics dashboard."""
+    conn = get_conn()
+    try:
+        convs = conn.execute("SELECT tenant_id, status FROM conversations").fetchall()
+        msgs = conn.execute("SELECT role, meta FROM messages").fetchall()
+        tenants = {t["id"]: t["name"] for t in conn.execute("SELECT id, name FROM tenants").fetchall()}
+
+        by_tenant = {tid: {"name": name, "conversations": 0} for tid, name in tenants.items()}
+        status_counts: dict[str, int] = {}
+        for c in convs:
+            status_counts[c["status"]] = status_counts.get(c["status"], 0) + 1
+            if c["tenant_id"] in by_tenant:
+                by_tenant[c["tenant_id"]]["conversations"] += 1
+
+        roles: dict[str, int] = {}
+        tool_usage: dict[str, int] = {}
+        reasons: dict[str, int] = {}
+        tokens_in = tokens_out = 0
+        cost_usd = 0.0
+        abstentions = 0
+        for m in msgs:
+            roles[m["role"]] = roles.get(m["role"], 0) + 1
+            if m["role"] != "assistant" or not m["meta"]:
+                continue
+            meta = json.loads(m["meta"])
+            tool = meta.get("tool") or "none"
+            tool_usage[tool] = tool_usage.get(tool, 0) + 1
+            tokens_in += meta.get("tokens_in", 0) or 0
+            tokens_out += meta.get("tokens_out", 0) or 0
+            cost_usd += meta.get("cost_usd", 0) or 0
+            if meta.get("abstained"):
+                abstentions += 1
+            if meta.get("reason"):
+                reasons[meta["reason"]] = reasons.get(meta["reason"], 0) + 1
+
+        assistant_turns = roles.get("assistant", 0)
+        resolved_by_bot = assistant_turns - sum(reasons.values())
+        return {
+            "conversations": len(convs),
+            "status_counts": status_counts,
+            "by_tenant": list(by_tenant.values()),
+            "messages": roles,
+            "assistant_turns": assistant_turns,
+            "tool_usage": tool_usage,
+            "handoffs": sum(reasons.values()),
+            "handoff_reasons": reasons,
+            "abstentions": abstentions,
+            "resolved_by_assistant": max(resolved_by_bot, 0),
+            "tokens_in": tokens_in,
+            "tokens_out": tokens_out,
+            "est_cost_usd": round(cost_usd, 6),
+        }
+    finally:
+        conn.close()
+
+
 def inbox_conversations(tenant_id: str) -> list[dict]:
     """Conversations that need or have staff attention, with context preview."""
     conn = get_conn()

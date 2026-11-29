@@ -41,6 +41,7 @@ def main() -> None:
     print("  AgriConnect AI is running")
     print(f"  Customer chat : {base}/")
     print(f"  Staff inbox   : {base}/inbox")
+    print(f"  Metrics/eval  : {base}/metrics")
     print(f"  LLM provider  : {config.PROVIDER}")
     print("  (Press CTRL+C to stop)")
     print("=" * 48 + "\n")
