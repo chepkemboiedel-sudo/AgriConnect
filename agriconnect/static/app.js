@@ -17,6 +17,11 @@ const api = {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tenant, text })
     }).then(r => r.json()),
+  rate: (cid, tenant, rating) =>
+    fetch(`/api/conversations/${cid}/rating`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tenant, rating })
+    }).then(r => r.json()),
 };
 
 let state = { tenant: null, cid: null, lastCount: 0, status: "bot", poll: null };
@@ -53,16 +58,40 @@ function renderMessages(messages, status) {
 
   // status banner + badge
   const badge = $("statusBadge");
-  badge.textContent = status === "staff" ? "staff" : status === "waiting_staff" ? "waiting for staff" : "assistant";
+  badge.textContent = status === "staff" ? "staff"
+    : status === "waiting_staff" ? "waiting for staff"
+    : status === "closed" ? "resolved" : "assistant";
   const banner = $("banner");
   if (status === "waiting_staff") {
     banner.innerHTML = `<div class="banner">Handed off to a staff member — they can see this whole conversation in the inbox and will reply here.</div>`;
   } else if (status === "staff") {
     banner.innerHTML = `<div class="banner">A staff member has joined this conversation.</div>`;
+  } else if (status === "closed") {
+    banner.innerHTML = ratingWidget();
+    wireRating();
   } else {
     banner.innerHTML = "";
   }
   state.status = status;
+}
+
+// ---- customer satisfaction rating (shown when a conversation is resolved) ---
+function ratedKey(cid) { return "agri_rated_" + cid; }
+function ratingWidget() {
+  if (localStorage.getItem(ratedKey(state.cid)))
+    return `<div class="banner">This conversation is resolved. Thanks for your feedback!</div>`;
+  return `<div class="banner rating-banner"><span>This conversation is resolved. Was this helpful?</span>` +
+    `<span class="rate-actions">` +
+    `<button class="rate-btn" type="button" data-r="1">\u{1F44D} Yes</button>` +
+    `<button class="rate-btn" type="button" data-r="-1">\u{1F44E} No</button></span></div>`;
+}
+function wireRating() {
+  document.querySelectorAll(".rate-btn").forEach(b => b.onclick = async () => {
+    const r = parseInt(b.dataset.r, 10);
+    try { await api.rate(state.cid, state.tenant, r); } catch (e) {}
+    localStorage.setItem(ratedKey(state.cid), String(r));
+    $("banner").innerHTML = `<div class="banner">Thanks for your feedback!</div>`;
+  });
 }
 
 async function refresh() {

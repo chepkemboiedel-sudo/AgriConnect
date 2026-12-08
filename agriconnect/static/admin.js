@@ -13,6 +13,17 @@ async function jpost(url, body) {
   return data;
 }
 
+async function jsend(method, url, body) {
+  const opt = { method, headers: { "Content-Type": "application/json" } };
+  if (body) opt.body = JSON.stringify(body);
+  const r = await fetch(url, opt);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+  return data;
+}
+const jpatch = (url, body) => jsend("PATCH", url, body);
+const jdelete = url => jsend("DELETE", url);
+
 function msg(el, text, ok = true) {
   el.textContent = text;
   el.className = "hint " + (ok ? "ok" : "err");
@@ -20,7 +31,7 @@ function msg(el, text, ok = true) {
 
 async function loadTenants() {
   const tenants = await fetch("/api/tenants").then(r => r.json());
-  for (const sel of [$("docTenant"), $("prodTenant")]) {
+  for (const sel of [$("docTenant"), $("prodTenant"), $("manageTenant")]) {
     const prev = sel.value;
     sel.innerHTML = tenants.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
     if (prev) sel.value = prev;
@@ -65,7 +76,7 @@ async function uploadDoc() {
     const res = await jpost(`/api/tenants/${encodeURIComponent(tenant)}/documents`, { title, source, body });
     msg($("docMsg"), `Uploaded "${title}" — ${res.chunks} chunk(s) indexed.`, true);
     $("docTitle").value = ""; $("docSource").value = ""; $("docBody").value = "";
-    await refreshSummary();
+    await refreshSummary(); await renderManage();
   } catch (e) { msg($("docMsg"), e.message, false); }
 }
 
@@ -86,15 +97,98 @@ async function addProduct() {
     await jpost(`/api/tenants/${encodeURIComponent(tenant)}/products`, payload);
     msg($("prodMsg"), `Added "${name}" (${sku}).`, true);
     ["pSku", "pName", "pCat", "pPrice", "pStock", "pUnit", "pDesc"].forEach(id => $(id).value = "");
-    await refreshSummary();
+    await refreshSummary(); await renderManage();
   } catch (e) { msg($("prodMsg"), e.message, false); }
+}
+
+function renderProducts(products) {
+  if (!products.length) return `<p class="muted">No catalog items.</p>`;
+  let h = `<table class="grid manage-grid"><tr><th>SKU</th><th>Name</th>` +
+    `<th>Price</th><th>Stock</th><th></th></tr>`;
+  for (const p of products) {
+    h += `<tr data-pid="${p.id}">` +
+      `<td>${esc(p.sku)}</td>` +
+      `<td>${esc(p.name)}</td>` +
+      `<td><input class="manage-input p-price" type="number" step="0.01" min="0" value="${p.price}"></td>` +
+      `<td><input class="manage-input p-stock" type="number" min="0" value="${p.stock}"></td>` +
+      `<td class="manage-actions">` +
+      `<button class="btn secondary p-save" type="button">Save</button>` +
+      `<button class="btn danger p-del" type="button">Delete</button></td></tr>`;
+  }
+  return h + `</table>`;
+}
+
+function renderDocuments(docs) {
+  if (!docs.length) return `<p class="muted">No documents.</p>`;
+  return docs.map(d =>
+    `<div class="manage-doc" data-did="${d.id}">` +
+    `<div><b>${esc(d.title)}</b> <span class="muted">(${d.chunks} chunk${d.chunks === 1 ? "" : "s"}` +
+    `${d.source ? " · " + esc(d.source) : ""})</span></div>` +
+    `<button class="btn danger d-del" type="button">Delete</button></div>`).join("");
+}
+
+async function renderManage() {
+  const tenant = $("manageTenant").value;
+  if (!tenant) return;
+  const t = encodeURIComponent(tenant);
+  try {
+    const [products, docs] = await Promise.all([
+      fetch(`/api/tenants/${t}/products`).then(r => r.json()),
+      fetch(`/api/tenants/${t}/documents`).then(r => r.json()),
+    ]);
+    $("manageProducts").innerHTML = renderProducts(products);
+    $("manageDocuments").innerHTML = renderDocuments(docs);
+    wireManage(tenant);
+  } catch (e) {
+    $("manageProducts").innerHTML = `<p class="hint err">${esc(e.message)}</p>`;
+  }
+}
+
+function flash(btn, text) {
+  const orig = btn.textContent;
+  btn.textContent = text;
+  btn.disabled = true;
+  setTimeout(() => { btn.textContent = orig; btn.disabled = false; }, 1200);
+}
+
+function wireManage(tenant) {
+  const t = encodeURIComponent(tenant);
+  $("manageProducts").querySelectorAll("tr[data-pid]").forEach(tr => {
+    const pid = tr.dataset.pid;
+    tr.querySelector(".p-save").onclick = async e => {
+      const price = parseFloat(tr.querySelector(".p-price").value);
+      const stock = parseInt(tr.querySelector(".p-stock").value, 10);
+      try {
+        await jpatch(`/api/tenants/${t}/products/${pid}`, { price, stock });
+        flash(e.target, "Saved ✓");
+      } catch (err) { alert(err.message); }
+    };
+    tr.querySelector(".p-del").onclick = async () => {
+      if (!confirm("Delete this catalog item?")) return;
+      try {
+        await jdelete(`/api/tenants/${t}/products/${pid}`);
+        await renderManage(); await refreshSummary();
+      } catch (err) { alert(err.message); }
+    };
+  });
+  $("manageDocuments").querySelectorAll("[data-did]").forEach(el => {
+    el.querySelector(".d-del").onclick = async () => {
+      if (!confirm("Delete this document and its indexed chunks?")) return;
+      try {
+        await jdelete(`/api/tenants/${t}/documents/${el.dataset.did}`);
+        await renderManage(); await refreshSummary();
+      } catch (err) { alert(err.message); }
+    };
+  });
 }
 
 async function init() {
   await loadTenants();
   await refreshSummary();
+  await renderManage();
   $("createTenantBtn").onclick = createTenant;
   $("uploadDocBtn").onclick = uploadDoc;
   $("addProdBtn").onclick = addProduct;
+  $("manageTenant").onchange = renderManage;
 }
 init();

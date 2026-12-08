@@ -6,10 +6,12 @@ request that touches tenant data goes through ``require_tenant`` /
 """
 from __future__ import annotations
 import json
+import re
 from pathlib import Path
+from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -99,6 +101,21 @@ class ResolveConversation(BaseModel):
     tenant: str
 
 
+class ProductUpdate(BaseModel):
+    sku: Optional[str] = None
+    name: Optional[str] = None
+    category: Optional[str] = None
+    price: Optional[float] = None
+    stock: Optional[int] = None
+    unit: Optional[str] = None
+    description: Optional[str] = None
+
+
+class Rating(BaseModel):
+    tenant: str
+    rating: int  # 1 = helpful, -1 = not helpful
+
+
 # ---------------------------------------------------------------------------
 # API
 # ---------------------------------------------------------------------------
@@ -164,6 +181,48 @@ def upload_product(tenant: str, body: NewProduct) -> dict:
                           body.unit.strip() or "unit", body.description.strip())
 
 
+@app.get("/api/tenants/{tenant}/documents")
+def list_documents(tenant: str) -> list[dict]:
+    tenant = require_tenant(tenant)
+    return db.list_documents(tenant)
+
+
+@app.delete("/api/tenants/{tenant}/documents/{document_id}")
+def delete_document(tenant: str, document_id: int) -> dict:
+    tenant = require_tenant(tenant)
+    if not db.delete_document(tenant, document_id):
+        raise HTTPException(status_code=404, detail="Document not found")
+    return {"deleted": True}
+
+
+@app.get("/api/tenants/{tenant}/products")
+def list_products(tenant: str) -> list[dict]:
+    tenant = require_tenant(tenant)
+    return db.all_products(tenant)
+
+
+@app.patch("/api/tenants/{tenant}/products/{product_id}")
+def edit_product(tenant: str, product_id: int, body: ProductUpdate) -> dict:
+    tenant = require_tenant(tenant)
+    fields = {k: v for k, v in {
+        "sku": body.sku, "name": body.name, "category": body.category,
+        "price": body.price, "stock": body.stock, "unit": body.unit,
+        "description": body.description,
+    }.items() if v is not None}
+    updated = db.update_product(tenant, product_id, fields)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return updated
+
+
+@app.delete("/api/tenants/{tenant}/products/{product_id}")
+def remove_product(tenant: str, product_id: int) -> dict:
+    tenant = require_tenant(tenant)
+    if not db.delete_product(tenant, product_id):
+        raise HTTPException(status_code=404, detail="Product not found")
+    return {"deleted": True}
+
+
 @app.get("/api/tenants/{tenant}/contacts")
 def list_contacts(tenant: str) -> list[dict]:
     tenant = require_tenant(tenant)
@@ -181,7 +240,19 @@ def new_conversation(body: NewConversation) -> dict:
 def conversation_messages(conversation_id: int, tenant: str) -> dict:
     tenant = require_tenant(tenant)
     convo = require_conversation(tenant, conversation_id)
-    return {"status": convo["status"], "messages": db.get_messages(tenant, conversation_id)}
+    return {"status": convo["status"], "rating": convo.get("rating"),
+            "messages": db.get_messages(tenant, conversation_id)}
+
+
+@app.post("/api/conversations/{conversation_id}/rating")
+def rate_conversation(conversation_id: int, body: Rating) -> dict:
+    """Customer satisfaction rating for a (usually resolved) conversation."""
+    tenant = require_tenant(body.tenant)
+    require_conversation(tenant, conversation_id)
+    if body.rating not in (1, -1):
+        raise HTTPException(status_code=400, detail="rating must be 1 or -1")
+    db.set_rating(tenant, conversation_id, body.rating)
+    return {"rating": body.rating}
 
 
 @app.post("/api/conversations/{conversation_id}/message")
@@ -273,24 +344,42 @@ def inbox_resolve(conversation_id: int, body: ResolveConversation) -> dict:
 STATIC = Path(config.STATIC_DIR)
 
 
+def _asset_version() -> str:
+    """Max mtime of the static CSS/JS, so asset URLs change when the files do —
+    cache-busting with no build step (browsers always load the latest)."""
+    try:
+        files = list(STATIC.glob("*.css")) + list(STATIC.glob("*.js"))
+        return str(int(max(f.stat().st_mtime for f in files)))
+    except Exception:
+        return "1"
+
+
+def _render_page(name: str) -> HTMLResponse:
+    """Serve a page with a ?v=... version appended to its /static CSS & JS links."""
+    html = (STATIC / name).read_text(encoding="utf-8")
+    v = _asset_version()
+    html = re.sub(r'(/static/[\w./-]+\.(?:css|js))"', rf'\1?v={v}"', html)
+    return HTMLResponse(html)
+
+
 @app.get("/")
-def chat_ui() -> FileResponse:
-    return FileResponse(STATIC / "index.html")
+def chat_ui() -> HTMLResponse:
+    return _render_page("index.html")
 
 
 @app.get("/inbox")
-def inbox_ui() -> FileResponse:
-    return FileResponse(STATIC / "inbox.html")
+def inbox_ui() -> HTMLResponse:
+    return _render_page("inbox.html")
 
 
 @app.get("/metrics")
-def metrics_ui() -> FileResponse:
-    return FileResponse(STATIC / "metrics.html")
+def metrics_ui() -> HTMLResponse:
+    return _render_page("metrics.html")
 
 
 @app.get("/admin")
-def admin_ui() -> FileResponse:
-    return FileResponse(STATIC / "admin.html")
+def admin_ui() -> HTMLResponse:
+    return _render_page("admin.html")
 
 
 app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")

@@ -21,10 +21,12 @@ from . import config, cost, db, llm, retrieval
 MODES = ("model_only", "retrieval", "full")
 
 # ---- intent cues ---------------------------------------------------------
-_HUMAN_CUES = ("human", "talk to staff", "speak to staff", "real person",
-               "a person", "customer service rep", "speak to someone",
-               "talk to someone", "representative", "agent please",
-               "can i talk to", "connect me", "real agent", "live agent")
+_HUMAN_CUES = ("human", "talk to staff", "speak to staff", "staff member",
+               "member of staff", "talk to a staff", "speak to a staff",
+               "real person", "a person", "customer service rep",
+               "speak to someone", "talk to someone", "representative",
+               "agent please", "can i talk to", "connect me", "real agent",
+               "live agent")
 _PRODUCT_CUES = ("price", "cost", "how much", "stock", "in stock", "available",
                  "availability", "do you have", "how many", "bags", "litres",
                  "liters", "kg", "quantity", "buy", "order", "sell")

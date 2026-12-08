@@ -74,10 +74,13 @@ async function loadEval() {
 
 async function loadLive() {
   const m = await fetch("/api/metrics").then(r => r.json());
+  const up = m.ratings_up || 0, down = m.ratings_down || 0;
   $("liveStats").innerHTML = [
     ["Conversations", m.conversations, ""],
-    ["Assistant turns", m.assistant_turns, ""],
-    ["Handoffs to staff", m.handoffs, ""],
+    ["Handoffs resolved", `${m.handoffs_resolved || 0}/${m.handoffs_total || 0}`,
+      `${m.resolved_by_assistant || 0} self-served by assistant`],
+    ["Customer rating", (up + down) ? `${up}\u{1F44D} ${down}\u{1F44E}` : "—",
+      (up + down) ? `${Math.round(up / (up + down) * 100)}% helpful` : "no ratings yet"],
     ["Est. model spend", "$" + (m.est_cost_usd || 0).toFixed(5),
       `${(m.tokens_in + m.tokens_out).toLocaleString()} tokens`],
   ].map(([lbl, num, sub]) =>

@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS conversations (
     customer_name TEXT NOT NULL,
     contact_id    INTEGER,
     status        TEXT NOT NULL DEFAULT 'bot',   -- bot | waiting_staff | staff | closed
+    rating        INTEGER,                       -- customer CSAT: 1 = up, -1 = down
     created_at    REAL NOT NULL,
     updated_at    REAL NOT NULL
 );
@@ -109,6 +110,8 @@ def init_db(reset: bool = False) -> None:
         cols = [r[1] for r in conn.execute("PRAGMA table_info(conversations)").fetchall()]
         if "contact_id" not in cols:
             conn.execute("ALTER TABLE conversations ADD COLUMN contact_id INTEGER")
+        if "rating" not in cols:
+            conn.execute("ALTER TABLE conversations ADD COLUMN rating INTEGER")
         conn.commit()
     finally:
         conn.close()
@@ -191,12 +194,87 @@ def add_product(tenant_id: str, sku: str, name: str, category: str,
         conn.close()
 
 
+def update_product(tenant_id: str, product_id: int, fields: dict) -> Optional[dict]:
+    """Update allowed fields of a product (tenant-scoped). Returns the row or None."""
+    allowed = ("sku", "name", "category", "price", "stock", "unit", "description")
+    sets = {k: v for k, v in fields.items() if k in allowed and v is not None}
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM products WHERE id = ? AND tenant_id = ?",
+                           (product_id, tenant_id)).fetchone()
+        if not row:
+            return None
+        if sets:
+            cols = ", ".join(f"{k} = ?" for k in sets)
+            conn.execute(f"UPDATE products SET {cols} WHERE id = ? AND tenant_id = ?",
+                         (*sets.values(), product_id, tenant_id))
+            conn.commit()
+            row = conn.execute("SELECT * FROM products WHERE id = ? AND tenant_id = ?",
+                               (product_id, tenant_id)).fetchone()
+        return dict(row)
+    finally:
+        conn.close()
+
+
+def delete_product(tenant_id: str, product_id: int) -> bool:
+    """Delete a catalog item (tenant-scoped). Returns True if removed."""
+    conn = get_conn()
+    try:
+        cur = conn.execute("DELETE FROM products WHERE id = ? AND tenant_id = ?",
+                           (product_id, tenant_id))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
 def count_documents(tenant_id: str) -> int:
     conn = get_conn()
     try:
         return int(conn.execute(
             "SELECT COUNT(*) FROM documents WHERE tenant_id = ?", (tenant_id,)
         ).fetchone()[0])
+    finally:
+        conn.close()
+
+
+def list_documents(tenant_id: str) -> list[dict]:
+    """Documents for a tenant with their chunk counts, for admin management."""
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT id, title, source, created_at FROM documents WHERE tenant_id = ?"
+            " ORDER BY id DESC", (tenant_id,)
+        ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["chunks"] = int(conn.execute(
+                "SELECT COUNT(*) FROM chunks WHERE document_id = ? AND tenant_id = ?",
+                (d["id"], tenant_id),
+            ).fetchone()[0])
+            out.append(d)
+        return out
+    finally:
+        conn.close()
+
+
+def delete_document(tenant_id: str, document_id: int) -> bool:
+    """Delete a document and its chunks (tenant-scoped). Returns True if removed."""
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT id FROM documents WHERE id = ? AND tenant_id = ?",
+            (document_id, tenant_id),
+        ).fetchone()
+        if not row:
+            return False
+        conn.execute("DELETE FROM chunks WHERE document_id = ? AND tenant_id = ?",
+                     (document_id, tenant_id))
+        conn.execute("DELETE FROM documents WHERE id = ? AND tenant_id = ?",
+                     (document_id, tenant_id))
+        conn.commit()
+        return True
     finally:
         conn.close()
 
@@ -367,6 +445,20 @@ def resolve_conversation(tenant_id: str, conversation_id: int) -> None:
         conn.close()
 
 
+def set_rating(tenant_id: str, conversation_id: int, rating: int) -> bool:
+    """Record a customer satisfaction rating (1 = up, -1 = down) on a conversation."""
+    conn = get_conn()
+    try:
+        cur = conn.execute(
+            "UPDATE conversations SET rating = ? WHERE id = ? AND tenant_id = ?",
+            (rating, conversation_id, tenant_id),
+        )
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
 def add_message(tenant_id: str, conversation_id: int, role: str, text: str,
                 meta: Optional[dict] = None) -> dict:
     now = time.time()
@@ -502,6 +594,14 @@ def usage_metrics() -> dict:
             if meta.get("reason"):
                 reasons[meta["reason"]] = reasons.get(meta["reason"], 0) + 1
 
+        ho_rows = conn.execute("SELECT resolved FROM handoffs").fetchall()
+        handoffs_total = len(ho_rows)
+        handoffs_resolved = sum(1 for h in ho_rows if h["resolved"])
+        rate_rows = conn.execute(
+            "SELECT rating FROM conversations WHERE rating IS NOT NULL").fetchall()
+        ratings_up = sum(1 for r in rate_rows if r["rating"] == 1)
+        ratings_down = sum(1 for r in rate_rows if r["rating"] == -1)
+
         assistant_turns = roles.get("assistant", 0)
         resolved_by_bot = assistant_turns - sum(reasons.values())
         return {
@@ -513,6 +613,10 @@ def usage_metrics() -> dict:
             "tool_usage": tool_usage,
             "handoffs": sum(reasons.values()),
             "handoff_reasons": reasons,
+            "handoffs_total": handoffs_total,
+            "handoffs_resolved": handoffs_resolved,
+            "ratings_up": ratings_up,
+            "ratings_down": ratings_down,
             "abstentions": abstentions,
             "resolved_by_assistant": max(resolved_by_bot, 0),
             "tokens_in": tokens_in,

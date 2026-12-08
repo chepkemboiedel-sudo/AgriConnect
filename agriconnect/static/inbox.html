@@ -30,6 +30,16 @@
           <button class="queue-tab active" id="tabOpen" type="button">Open</button>
           <button class="queue-tab" id="tabHistory" type="button">History</button>
         </div>
+        <div class="queue-filter">
+          <input id="search" class="queue-search" type="search" placeholder="Search by customer name…" />
+          <select id="statusFilter" class="queue-select">
+            <option value="">All statuses</option>
+            <option value="waiting_staff">Waiting</option>
+            <option value="staff">In progress</option>
+            <option value="closed">Resolved</option>
+            <option value="bot">Self-served</option>
+          </select>
+        </div>
         <div class="conv-list" id="list"><p class="muted">Loading conversations…</p></div>
       </aside>
       <section class="detail-panel" aria-label="Conversation details">

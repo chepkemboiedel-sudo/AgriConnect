@@ -29,7 +29,7 @@ const EMPTY_DETAIL = `<div class="empty-detail"><div class="empty-icon">✳</div
   `review what the assistant checked, and reply to the customer.</p>` +
   `<span class="empty-status"><i></i> Ready for your reply</span></div>`;
 
-let state = { tenant: null, cid: null, poll: null, scope: "open" };
+let state = { tenant: null, cid: null, poll: null, scope: "open", items: [] };
 const $ = id => document.getElementById(id);
 const esc = s => (s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -56,14 +56,22 @@ function setScope(scope) {
 
 async function loadList() {
   if (!state.tenant) return;
-  let items;
   try {
-    items = await (state.scope === "history" ? api.history(state.tenant) : api.list(state.tenant));
+    state.items = await (state.scope === "history" ? api.history(state.tenant) : api.list(state.tenant));
   } catch (e) { return; }
+  renderList();
+}
+
+function renderList() {
   const list = $("list");
+  const term = (($("search") && $("search").value) || "").trim().toLowerCase();
+  const sf = ($("statusFilter") && $("statusFilter").value) || "";
+  const items = (state.items || []).filter(c =>
+    (!term || (c.customer_name || "").toLowerCase().includes(term)) &&
+    (!sf || c.status === sf));
   if (!items.length) {
-    list.innerHTML = `<p class="muted">${state.scope === "history"
-      ? "No conversations yet." : "No conversations need attention."}</p>`;
+    const base = state.scope === "history" ? "No conversations yet." : "No conversations need attention.";
+    list.innerHTML = `<p class="muted">${(term || sf) ? "No matching conversations." : base}</p>`;
     return;
   }
   list.innerHTML = items.map(c => `
@@ -171,6 +179,8 @@ async function init() {
     $("detail").innerHTML = EMPTY_DETAIL; loadList(); };
   $("tabOpen").onclick = () => setScope("open");
   $("tabHistory").onclick = () => setScope("history");
+  $("search").oninput = renderList;
+  $("statusFilter").onchange = renderList;
   await loadList();
   if (state.poll) clearInterval(state.poll);
   state.poll = setInterval(loadList, 3000);
