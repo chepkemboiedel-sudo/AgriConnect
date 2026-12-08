@@ -523,6 +523,24 @@ def usage_metrics() -> dict:
         conn.close()
 
 
+def _conv_preview(conn, c: dict, tenant_id: str) -> dict:
+    """Attach the last message and most recent handoff reason to a conversation."""
+    last = conn.execute(
+        "SELECT text, role FROM messages WHERE conversation_id = ? AND tenant_id = ?"
+        " ORDER BY id DESC LIMIT 1",
+        (c["id"], tenant_id),
+    ).fetchone()
+    ho = conn.execute(
+        "SELECT reason FROM handoffs WHERE conversation_id = ? AND tenant_id = ?"
+        " ORDER BY id DESC LIMIT 1",
+        (c["id"], tenant_id),
+    ).fetchone()
+    c["last_message"] = last["text"] if last else ""
+    c["last_role"] = last["role"] if last else ""
+    c["reason"] = ho["reason"] if ho else ""
+    return c
+
+
 def inbox_conversations(tenant_id: str) -> list[dict]:
     """Conversations that need or have staff attention, with context preview."""
     conn = get_conn()
@@ -532,23 +550,20 @@ def inbox_conversations(tenant_id: str) -> list[dict]:
             " ORDER BY updated_at DESC",
             (tenant_id,),
         ).fetchall()
-        out = []
-        for r in rows:
-            c = dict(r)
-            last = conn.execute(
-                "SELECT text, role FROM messages WHERE conversation_id = ? AND tenant_id = ?"
-                " ORDER BY id DESC LIMIT 1",
-                (c["id"], tenant_id),
-            ).fetchone()
-            ho = conn.execute(
-                "SELECT reason FROM handoffs WHERE conversation_id = ? AND tenant_id = ?"
-                " ORDER BY id DESC LIMIT 1",
-                (c["id"], tenant_id),
-            ).fetchone()
-            c["last_message"] = last["text"] if last else ""
-            c["last_role"] = last["role"] if last else ""
-            c["reason"] = ho["reason"] if ho else ""
-            out.append(c)
-        return out
+        return [_conv_preview(conn, dict(r), tenant_id) for r in rows]
+    finally:
+        conn.close()
+
+
+def conversation_history(tenant_id: str, limit: int = 100) -> list[dict]:
+    """All conversations for a tenant (any status), newest first, for reference."""
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM conversations WHERE tenant_id = ?"
+            " ORDER BY updated_at DESC LIMIT ?",
+            (tenant_id, limit),
+        ).fetchall()
+        return [_conv_preview(conn, dict(r), tenant_id) for r in rows]
     finally:
         conn.close()

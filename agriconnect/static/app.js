@@ -78,6 +78,7 @@ async function start(prompt = null) {
   const name = $("name").value.trim() || "Guest";
   const res = await api.newConvo(state.tenant, name);
   state.cid = res.conversation_id;
+  saveHistory(state.cid, name);
   $("startCard").classList.add("hidden");
   $("chatCard").classList.remove("hidden");
   $("who").textContent = "· " + name + " · " + $("tenant").selectedOptions[0].text;
@@ -87,6 +88,49 @@ async function start(prompt = null) {
     $("input").value = prompt;
     await send();
   }
+  if (state.poll) clearInterval(state.poll);
+  state.poll = setInterval(refresh, 2000);
+}
+
+// ---- customer-side chat history (per-tenant, this browser only) ------------
+function histKey() { return "agri_history_" + ($("tenant").value || ""); }
+function readHist() {
+  try { return JSON.parse(localStorage.getItem(histKey()) || "[]"); } catch (e) { return []; }
+}
+function saveHistory(id, name) {
+  const items = readHist().filter(h => h.id !== id);
+  items.unshift({ id, name, ts: Date.now() });
+  try { localStorage.setItem(histKey(), JSON.stringify(items.slice(0, 10))); } catch (e) {}
+}
+function timeAgo(ts) {
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + "m ago";
+  if (s < 86400) return Math.floor(s / 3600) + "h ago";
+  return Math.floor(s / 86400) + "d ago";
+}
+function renderRecent() {
+  const box = $("recentChats");
+  if (!box) return;
+  const items = readHist();
+  if (!items.length) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+  box.classList.remove("hidden");
+  box.innerHTML = `<div class="recent-heading">YOUR RECENT CHATS</div>` +
+    items.map(h => `<button class="recent-item" type="button" data-id="${h.id}">` +
+      `<span class="recent-name">${esc(h.name)}</span>` +
+      `<span class="recent-time">${timeAgo(h.ts)}</span></button>`).join("");
+  box.querySelectorAll(".recent-item").forEach(el =>
+    el.onclick = () => resume(parseInt(el.dataset.id, 10),
+      el.querySelector(".recent-name").textContent));
+}
+async function resume(cid, name) {
+  state.tenant = $("tenant").value;
+  state.cid = cid;
+  $("startCard").classList.add("hidden");
+  $("chatCard").classList.remove("hidden");
+  $("who").textContent = "· " + name + " · " + $("tenant").selectedOptions[0].text;
+  await refresh();
+  $("input").focus();
   if (state.poll) clearInterval(state.poll);
   state.poll = setInterval(refresh, 2000);
 }
@@ -116,6 +160,8 @@ async function init() {
   const sel = $("tenant");
   const tenants = await api.tenants();
   sel.innerHTML = tenants.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
+  state.tenant = sel.value;
+  sel.onchange = () => { state.tenant = sel.value; renderRecent(); };
   try { const h = await api.health(); $("provider").textContent = "provider: " + h.provider; } catch (e) {}
   $("startBtn").onclick = () => start();
   document.querySelectorAll(".prompt-pill").forEach(button => {
@@ -124,6 +170,7 @@ async function init() {
   $("sendBtn").onclick = send;
   $("input").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
   $("name").addEventListener("keydown", e => { if (e.key === "Enter") start(); });
+  renderRecent();
 }
 
 init();

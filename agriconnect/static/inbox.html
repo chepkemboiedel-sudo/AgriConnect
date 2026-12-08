@@ -26,7 +26,10 @@
           <h1>Needs attention</h1>
           <p>Conversations waiting for your team.</p>
         </div>
-        <div class="queue-label"><span class="queue-indicator"></span> OPEN CONVERSATIONS</div>
+        <div class="queue-tabs">
+          <button class="queue-tab active" id="tabOpen" type="button">Open</button>
+          <button class="queue-tab" id="tabHistory" type="button">History</button>
+        </div>
         <div class="conv-list" id="list"><p class="muted">Loading conversations…</p></div>
       </aside>
       <section class="detail-panel" aria-label="Conversation details">

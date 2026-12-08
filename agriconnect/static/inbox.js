@@ -21,6 +21,7 @@ const api = {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tenant })
     }).then(r => r.json()),
+  history: (tenant) => fetch(`/api/history?tenant=${encodeURIComponent(tenant)}`).then(r => r.json()),
 };
 
 const EMPTY_DETAIL = `<div class="empty-detail"><div class="empty-icon">✳</div>` +
@@ -28,7 +29,7 @@ const EMPTY_DETAIL = `<div class="empty-detail"><div class="empty-icon">✳</div
   `review what the assistant checked, and reply to the customer.</p>` +
   `<span class="empty-status"><i></i> Ready for your reply</span></div>`;
 
-let state = { tenant: null, cid: null, poll: null };
+let state = { tenant: null, cid: null, poll: null, scope: "open" };
 const $ = id => document.getElementById(id);
 const esc = s => (s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -39,16 +40,36 @@ const REASON_LABEL = {
   product_not_found: "Item not in this catalog",
 };
 
+const STATUS_LABEL = {
+  waiting_staff: "waiting",
+  staff: "in progress",
+  closed: "resolved",
+  bot: "self-served",
+};
+
+function setScope(scope) {
+  state.scope = scope;
+  $("tabOpen").classList.toggle("active", scope === "open");
+  $("tabHistory").classList.toggle("active", scope === "history");
+  loadList();
+}
+
 async function loadList() {
   if (!state.tenant) return;
   let items;
-  try { items = await api.list(state.tenant); } catch (e) { return; }
+  try {
+    items = await (state.scope === "history" ? api.history(state.tenant) : api.list(state.tenant));
+  } catch (e) { return; }
   const list = $("list");
-  if (!items.length) { list.innerHTML = `<p class="muted">No conversations need attention.</p>`; return; }
+  if (!items.length) {
+    list.innerHTML = `<p class="muted">${state.scope === "history"
+      ? "No conversations yet." : "No conversations need attention."}</p>`;
+    return;
+  }
   list.innerHTML = items.map(c => `
-    <div class="conv-item ${c.id === state.cid ? "active" : ""}" data-cid="${c.id}">
+    <div class="conv-item ${c.id === state.cid ? "active" : ""} ${c.status === "closed" ? "resolved" : ""}" data-cid="${c.id}">
       <div class="name">${esc(c.customer_name)}
-        <span class="badge">${c.status === "staff" ? "in progress" : "waiting"}</span></div>
+        <span class="badge">${STATUS_LABEL[c.status] || esc(c.status)}</span></div>
       ${c.reason ? `<div class="reason">${esc(REASON_LABEL[c.reason] || c.reason)}</div>` : ""}
       <div class="preview">${esc((c.last_role === "customer" ? "" : c.last_role + ": ") + c.last_message).slice(0, 90)}</div>
     </div>`).join("");
@@ -147,7 +168,9 @@ async function init() {
   sel.innerHTML = tenants.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
   state.tenant = sel.value;
   sel.onchange = () => { state.tenant = sel.value; state.cid = null;
-    $("detail").innerHTML = `<p class="muted">Select a conversation to view it.</p>`; loadList(); };
+    $("detail").innerHTML = EMPTY_DETAIL; loadList(); };
+  $("tabOpen").onclick = () => setScope("open");
+  $("tabHistory").onclick = () => setScope("history");
   await loadList();
   if (state.poll) clearInterval(state.poll);
   state.poll = setInterval(loadList, 3000);

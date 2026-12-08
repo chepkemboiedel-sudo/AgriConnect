@@ -203,6 +203,13 @@ def inbox(tenant: str) -> list[dict]:
     return db.inbox_conversations(tenant)
 
 
+@app.get("/api/history")
+def history(tenant: str) -> list[dict]:
+    """All conversations for a tenant (any status), for staff reference."""
+    tenant = require_tenant(tenant)
+    return db.conversation_history(tenant)
+
+
 @app.get("/api/inbox/{conversation_id}")
 def inbox_detail(conversation_id: int, tenant: str) -> dict:
     tenant = require_tenant(tenant)

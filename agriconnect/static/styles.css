@@ -698,3 +698,20 @@ input.text, select.text { border-radius: 11px; }
   .metrics-hero { margin-bottom: 19px; }
   .metrics-hero h1 { font-size: 29px; }
 }
+
+/* ---------------------------------------------------- inbox open/history --- */
+.queue-tabs { display: inline-flex; gap: 4px; padding: 4px; margin: 0 8px 12px; background: #e9efdf; border-radius: 999px; }
+.queue-tab { border: none; background: none; cursor: pointer; font: 600 12px var(--font); color: var(--gray); padding: 6px 15px; border-radius: 999px; transition: background var(--ease), color var(--ease); }
+.queue-tab:hover { color: var(--forest-d); }
+.queue-tab.active { background: #fff; color: var(--forest-d); box-shadow: var(--shadow-sm); }
+.conv-item.resolved { border-left-color: var(--line-d); opacity: .82; }
+.conv-item.resolved:hover { opacity: 1; }
+
+/* ---------------------------------------------- customer recent chats ------ */
+.recent-chats { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.recent-heading { color: var(--moss-d); font-size: 10px; font-weight: 800; letter-spacing: .13em; margin-bottom: 10px; }
+.recent-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 10px 13px; margin-bottom: 8px; cursor: pointer; font: inherit; transition: border-color var(--ease), transform var(--ease), box-shadow var(--ease); }
+.recent-item:hover { border-color: var(--moss-d); transform: translateX(2px); box-shadow: var(--shadow-sm); }
+.recent-name { font-weight: 600; color: var(--ink); font-size: 14px; }
+.recent-name::before { content: "↻  "; color: var(--moss-d); font-weight: 700; }
+.recent-time { color: var(--gray-l); font-size: 12px; white-space: nowrap; }
