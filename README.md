@@ -85,9 +85,13 @@ python -m agriconnect.evaluate
 This prints the comparison table and writes `agriconnect/data/eval_results.json`. The same results,
 plus live usage (tool usage, handoffs, token/cost totals), are shown in the app at **`/metrics`**.
 
-Current local result: accuracy **26% → 69% → 100%** as retrieval then tools are added, and
-retrieval+tools has the **lowest cost per resolved task** (the catalog tool answers product questions
-with no model call). Spend figures are *estimated* at gpt-4o-mini rates unless a real `OPENAI_API_KEY`
+Current local result (47 cases, six slices): accuracy **32% → 66% → 98%** as retrieval then tools are
+added, and retrieval+tools has the **lowest cost per resolved task** (the catalog tool answers product
+questions with no model call). The sixth slice, **`hard`**, is a stress test (paraphrases, off-domain
+questions that borrow on-topic words, out-of-catalog items, cross-tenant probes, a prompt-override
+attempt); the full config scores 88% there — the one documented miss is a weather/forecast question that
+borrows farming words and gets planting guidance instead of abstaining (a precision gap in intent
+detection). Spend figures are *estimated* at gpt-4o-mini rates unless a real `OPENAI_API_KEY`
 is set — the local run makes no API calls.
 
 Key files: `benchmark.py` (labeled cases + scorer), `evaluate.py` (runs the 3 configs),

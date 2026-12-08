@@ -5,7 +5,7 @@
 const $ = id => document.getElementById(id);
 const esc = s => (s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const pct = v => Math.round(v * 100) + "%";
-const SLICE_LABEL = { grounded: "Grounded", product: "Product", unanswerable: "Abstain", human: "Handoff", isolation: "Isolation" };
+const SLICE_LABEL = { grounded: "Grounded", product: "Product", unanswerable: "Abstain", human: "Handoff", isolation: "Isolation", hard: "Hard" };
 
 function accColor(v) {
   // light -> forest green scale
