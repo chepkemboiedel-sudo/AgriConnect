@@ -6,7 +6,7 @@
   <title>AgriConnect AI — Staff Inbox</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body>
+<body class="staff-page">
   <header class="app">
     <div class="brand">AgriConnect AI <small>staff inbox</small></div>
     <div class="spacer"></div>
@@ -18,20 +18,24 @@
     <a class="link" href="/admin" target="_blank" rel="noopener">Admin ↗</a>
   </header>
 
-  <div class="wrap" style="max-width:1100px">
+  <main class="wrap staff-layout">
     <div class="inbox-grid">
-      <div>
-        <h2 style="color:#1E421F;margin:4px 0 12px">Needs attention</h2>
-        <div class="conv-list" id="list"><p class="muted">Loading…</p></div>
-      </div>
-      <div>
-        <div class="card" id="detail">
-          <p class="muted">Select a conversation on the left to see the full thread,
-            what the assistant found, and reply as staff.</p>
+      <aside class="queue-panel">
+        <div class="queue-heading">
+          <div class="card-kicker">CUSTOMER SUPPORT</div>
+          <h1>Needs attention</h1>
+          <p>Conversations waiting for your team.</p>
         </div>
-      </div>
+        <div class="queue-label"><span class="queue-indicator"></span> OPEN CONVERSATIONS</div>
+        <div class="conv-list" id="list"><p class="muted">Loading conversations…</p></div>
+      </aside>
+      <section class="detail-panel" aria-label="Conversation details">
+        <div class="card" id="detail">
+          <div class="empty-detail"><div class="empty-icon">✳</div><h2>Your inbox, in sync</h2><p>Select a conversation to read the full thread, review what the assistant checked, and reply to the customer.</p><span class="empty-status"><i></i> Ready for your reply</span></div>
+        </div>
+      </section>
     </div>
-  </div>
+  </main>
 
   <script src="/static/inbox.js"></script>
 </body>

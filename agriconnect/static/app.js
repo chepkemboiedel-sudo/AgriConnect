@@ -73,7 +73,7 @@ async function refresh() {
   } catch (e) { /* ignore transient poll errors */ }
 }
 
-async function start() {
+async function start(prompt = null) {
   state.tenant = $("tenant").value;
   const name = $("name").value.trim() || "Guest";
   const res = await api.newConvo(state.tenant, name);
@@ -83,6 +83,10 @@ async function start() {
   $("who").textContent = "· " + name + " · " + $("tenant").selectedOptions[0].text;
   await refresh();
   $("input").focus();
+  if (prompt) {
+    $("input").value = prompt;
+    await send();
+  }
   if (state.poll) clearInterval(state.poll);
   state.poll = setInterval(refresh, 2000);
 }
@@ -113,7 +117,10 @@ async function init() {
   const tenants = await api.tenants();
   sel.innerHTML = tenants.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
   try { const h = await api.health(); $("provider").textContent = "provider: " + h.provider; } catch (e) {}
-  $("startBtn").onclick = start;
+  $("startBtn").onclick = () => start();
+  document.querySelectorAll(".prompt-pill").forEach(button => {
+    button.onclick = () => start(button.dataset.prompt);
+  });
   $("sendBtn").onclick = send;
   $("input").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
   $("name").addEventListener("keydown", e => { if (e.key === "Enter") start(); });

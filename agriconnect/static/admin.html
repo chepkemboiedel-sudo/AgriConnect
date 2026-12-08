@@ -5,19 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>AgriConnect AI — Admin / Onboarding</title>
   <link rel="stylesheet" href="/static/styles.css" />
-  <style>
-    .field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 150px; }
-    .field label { font-size: 12px; color: var(--gray); font-weight: 600; }
-    .field input, .field textarea, .field select {
-      padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); font-size: 14px; font-family: inherit;
-    }
-    .field textarea { min-height: 120px; resize: vertical; }
-    .ok { color: var(--forest); font-weight: 600; font-size: 13px; }
-    .err { color: #9a3b2f; font-weight: 600; font-size: 13px; }
-    .step { display:inline-block; background: var(--moss); color: var(--forest-d); font-weight:700; border-radius:20px; padding:2px 10px; font-size:13px; margin-right:6px; }
-  </style>
 </head>
-<body>
+<body class="admin-page">
   <header class="app">
     <div class="brand">AgriConnect AI <small>admin / onboarding</small></div>
     <div class="spacer"></div>
@@ -26,58 +15,62 @@
     <a class="link" href="/metrics" target="_blank" rel="noopener">Metrics ↗</a>
   </header>
 
-  <div class="wrap">
-    <p class="muted">Onboard a new supplier and upload their approved documents and catalog.
-      Documents are chunked and indexed per tenant automatically — no code changes per supplier.</p>
+  <main class="wrap admin-layout">
+    <section class="admin-hero">
+      <div class="admin-eyebrow"><span></span> ADMIN WORKSPACE</div>
+      <h1>Supplier setup &amp; knowledge</h1>
+      <p>Set up suppliers, add trusted guidance, and keep product information ready for customer support.</p>
+    </section>
 
-    <div class="card">
-      <h2><span class="step">1</span> Create a supplier (tenant)</h2>
-      <div class="row">
-        <div class="field"><label>Tenant ID (short, e.g. sunrise-agro)</label><input id="tId" placeholder="sunrise-agro" /></div>
-        <div class="field"><label>Display name</label><input id="tName" placeholder="Sunrise Agrovet" /></div>
-        <button class="btn" id="createTenantBtn">Create</button>
-      </div>
-      <div class="hint" id="tMsg"></div>
-    </div>
+    <div class="admin-grid">
+      <section class="card admin-card admin-create">
+        <div class="admin-card-top"><span class="step">01</span><span class="admin-card-label">ORGANIZATION</span></div>
+        <h2>Create a supplier</h2>
+        <p class="admin-card-copy">Add a supplier workspace to keep its documents, products, and conversations separate.</p>
+        <div class="admin-fields admin-fields-two">
+          <div class="field"><label for="tId">Supplier ID</label><input id="tId" placeholder="sunrise-agro" /></div>
+          <div class="field"><label for="tName">Display name</label><input id="tName" placeholder="Sunrise Agrovet" /></div>
+        </div>
+        <div class="admin-action"><button class="btn" id="createTenantBtn">Create supplier <span aria-hidden="true">→</span></button><span class="hint" id="tMsg"></span></div>
+      </section>
 
-    <div class="card">
-      <h2><span class="step">2</span> Upload an approved document</h2>
-      <div class="row">
-        <div class="field"><label>Supplier</label><select id="docTenant" class="text"></select></div>
-        <div class="field"><label>Title</label><input id="docTitle" placeholder="Maize Planting Guide" /></div>
-        <div class="field"><label>Source (file / reference)</label><input id="docSource" placeholder="maize-guide.pdf" /></div>
-      </div>
-      <div class="row" style="margin-top:10px">
-        <div class="field"><label>Body — separate paragraphs with a blank line (each becomes a searchable chunk)</label>
+      <section class="card admin-card admin-document">
+        <div class="admin-card-top"><span class="step">02</span><span class="admin-card-label">TRUSTED KNOWLEDGE</span></div>
+        <h2>Upload an approved document</h2>
+        <p class="admin-card-copy">Add supplier guidance for the assistant to reference when answering customers.</p>
+        <div class="admin-fields admin-fields-three">
+          <div class="field"><label for="docTenant">Supplier</label><select id="docTenant" class="text"></select></div>
+          <div class="field"><label for="docTitle">Document title</label><input id="docTitle" placeholder="Maize Planting Guide" /></div>
+          <div class="field"><label for="docSource">Source reference</label><input id="docSource" placeholder="maize-guide.pdf" /></div>
+        </div>
+        <div class="field document-body"><label for="docBody">Document text <span>Separate paragraphs with a blank line to create searchable sections.</span></label>
           <textarea id="docBody" placeholder="Hybrid maize should be planted at the onset of reliable rains...&#10;&#10;Recommended spacing is 75 cm between rows and 25 cm within the row..."></textarea></div>
-      </div>
-      <div class="row" style="margin-top:10px"><button class="btn" id="uploadDocBtn">Upload document</button>
-        <span class="hint" id="docMsg"></span></div>
-    </div>
+        <div class="admin-action"><button class="btn" id="uploadDocBtn">Upload document <span aria-hidden="true">→</span></button><span class="hint" id="docMsg"></span></div>
+      </section>
 
-    <div class="card">
-      <h2><span class="step">3</span> Add a catalog item</h2>
-      <div class="row">
-        <div class="field"><label>Supplier</label><select id="prodTenant" class="text"></select></div>
-        <div class="field"><label>SKU</label><input id="pSku" placeholder="SA-SEED-001" /></div>
-        <div class="field"><label>Name</label><input id="pName" placeholder="Hybrid Maize Seed" /></div>
-        <div class="field"><label>Category</label><input id="pCat" placeholder="Seeds" /></div>
-      </div>
-      <div class="row" style="margin-top:10px">
-        <div class="field"><label>Price</label><input id="pPrice" type="number" step="0.01" placeholder="230" /></div>
-        <div class="field"><label>Stock</label><input id="pStock" type="number" placeholder="120" /></div>
-        <div class="field"><label>Unit</label><input id="pUnit" placeholder="2kg bag" /></div>
-        <div class="field"><label>Description</label><input id="pDesc" placeholder="Drought-tolerant hybrid maize seed." /></div>
-      </div>
-      <div class="row" style="margin-top:10px"><button class="btn" id="addProdBtn">Add product</button>
-        <span class="hint" id="prodMsg"></span></div>
-    </div>
+      <section class="card admin-card admin-catalog">
+        <div class="admin-card-top"><span class="step">03</span><span class="admin-card-label">LIVE CATALOG</span></div>
+        <h2>Add a catalog item</h2>
+        <p class="admin-card-copy">Keep product names, availability, and pricing current for customer questions.</p>
+        <div class="admin-fields admin-fields-four">
+          <div class="field"><label for="prodTenant">Supplier</label><select id="prodTenant" class="text"></select></div>
+          <div class="field"><label for="pSku">SKU</label><input id="pSku" placeholder="SA-SEED-001" /></div>
+          <div class="field"><label for="pName">Product name</label><input id="pName" placeholder="Hybrid Maize Seed" /></div>
+          <div class="field"><label for="pCat">Category</label><input id="pCat" placeholder="Seeds" /></div>
+          <div class="field"><label for="pPrice">Price</label><input id="pPrice" type="number" step="0.01" placeholder="230" /></div>
+          <div class="field"><label for="pStock">Stock</label><input id="pStock" type="number" placeholder="120" /></div>
+          <div class="field"><label for="pUnit">Unit</label><input id="pUnit" placeholder="2kg bag" /></div>
+          <div class="field"><label for="pDesc">Description</label><input id="pDesc" placeholder="Drought-tolerant hybrid maize seed." /></div>
+        </div>
+        <div class="admin-action"><button class="btn" id="addProdBtn">Add product <span aria-hidden="true">→</span></button><span class="hint" id="prodMsg"></span></div>
+      </section>
 
-    <div class="card">
-      <h2>Current suppliers</h2>
-      <div id="summary"><p class="muted">Loading…</p></div>
+      <section class="card admin-card admin-summary">
+        <div class="admin-summary-head"><div><div class="admin-card-label">WORKSPACE OVERVIEW</div><h2>Current suppliers</h2></div><span class="summary-mark" aria-hidden="true">✳</span></div>
+        <div id="summary"><p class="muted">Loading…</p></div>
+      </section>
     </div>
-  </div>
+  </main>
 
   <script src="/static/admin.js"></script>
 </body>

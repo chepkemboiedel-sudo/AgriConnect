@@ -6,15 +6,21 @@
   <title>AgriConnect AI — Metrics & Evaluation</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body>
+<body class="metrics-page">
   <header class="app">
     <div class="brand">AgriConnect AI <small>metrics &amp; evaluation</small></div>
     <div class="spacer"></div>
     <a class="link" href="/" target="_blank" rel="noopener">Customer chat ↗</a>
     <a class="link" href="/inbox" target="_blank" rel="noopener">Staff inbox ↗</a>
+    <a class="link" href="/admin" target="_blank" rel="noopener">Admin ↗</a>
   </header>
 
-  <div class="wrap" style="max-width:1000px">
+  <main class="wrap metrics-layout">
+    <section class="metrics-hero">
+      <div class="eyebrow"><span class="eyebrow-dot"></span> EVALUATION &amp; METRICS</div>
+      <h1>Measured, not promised.</h1>
+      <p>How the assistant performs across configurations and test slices — accuracy, estimated model spend, and live usage from real conversations in this running instance.</p>
+    </section>
     <div class="card">
       <h2>Configuration comparison — accuracy by test slice</h2>
       <p class="muted" id="evalMeta">Loading…</p>
@@ -38,7 +44,7 @@
         <div><h3 style="color:#1E421F;font-size:15px;margin:4px 0">Handoffs by reason</h3><div id="reasons"></div></div>
       </div>
     </div>
-  </div>
+  </main>
 
   <script src="/static/metrics.js"></script>
 </body>

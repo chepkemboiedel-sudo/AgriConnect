@@ -6,7 +6,7 @@
   <title>AgriConnect AI — Customer Chat</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body>
+<body class="customer-page">
   <header class="app">
     <div class="brand">AgriConnect AI <small>customer chat</small></div>
     <span class="provider" id="provider">provider: …</span>
@@ -18,18 +18,32 @@
     <a class="link" href="/admin" target="_blank" rel="noopener">Admin ↗</a>
   </header>
 
-  <div class="wrap">
-    <div class="card" id="startCard">
-      <h2>Start a conversation</h2>
-      <div class="row">
-        <input class="text" id="name" placeholder="Your name (e.g. Jane)" value="Jane Farmer" />
-        <button class="btn" id="startBtn">Start chat</button>
+  <main class="wrap customer-layout">
+    <section class="welcome-panel" aria-labelledby="welcomeTitle">
+      <span class="eyebrow"><span class="eyebrow-dot"></span> SUPPORT FOR EVERY GROWING SEASON</span>
+      <h1 id="welcomeTitle">Good answers<br /><span>help crops grow.</span></h1>
+      <p>Ask about products, prices, or growing guidance. Get a clear answer from your supplier team.</p>
+      <div class="welcome-note"><span class="note-mark">✓</span><span><strong>Grounded in trusted information</strong><br />Answers draw on approved supplier documents and the live catalog.</span></div>
+      <div class="season-art" aria-hidden="true"><span class="sun"></span><span class="field field-back"></span><span class="field field-front"></span><span class="crop crop-one"></span><span class="crop crop-two"></span><span class="crop crop-three"></span></div>
+    </section>
+    <section class="card start-card" id="startCard">
+      <div class="card-kicker">LET’S GET STARTED</div>
+      <h2>How can we help today?</h2>
+      <p class="start-copy">Start a conversation with your supplier’s support team.</p>
+      <label for="name" class="field-label">Your name</label>
+      <div class="row start-row">
+        <input class="text" id="name" placeholder="Your name (e.g. Jane)" value="Jane Farmer" autocomplete="name" />
+        <button class="btn" id="startBtn">Start a chat <span aria-hidden="true">→</span></button>
       </div>
-      <div class="hint">Try: <em>“What spacing do you recommend for hybrid maize?”</em> ·
-        <em>“How much is NPK 23:23:0 and is it in stock?”</em> ·
-        <em>“Can I get a refund on opened fertilizer?”</em> ·
-        <em>“I want to talk to a staff member.”</em></div>
-    </div>
+      <div class="prompt-heading">POPULAR QUESTIONS</div>
+      <div class="prompt-list">
+        <button class="prompt-pill" type="button" data-prompt="What spacing do you recommend for hybrid maize?">Maize planting &amp; spacing</button>
+        <button class="prompt-pill" type="button" data-prompt="How much is NPK 23:23:0 and is it in stock?">Fertilizer prices &amp; stock</button>
+        <button class="prompt-pill" type="button" data-prompt="Can I get a refund on opened fertilizer?">Returns &amp; refunds</button>
+        <button class="prompt-pill" type="button" data-prompt="I want to talk to a staff member.">Talk to a staff member</button>
+      </div>
+      <div class="start-footer"><span class="secure-mark">✳</span> If we need more information, a staff member can join the conversation.</div>
+    </section>
 
     <div class="card hidden" id="chatCard">
       <div class="row" style="justify-content:space-between">
@@ -45,7 +59,7 @@
       <div class="hint">The assistant answers only from approved documents and the live catalog.
         When it can’t, it hands you to a staff member — who sees this whole thread in the inbox.</div>
     </div>
-  </div>
+  </main>
 
   <script src="/static/app.js"></script>
 </body>
