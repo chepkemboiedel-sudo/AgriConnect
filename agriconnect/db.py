@@ -55,10 +55,21 @@ CREATE TABLE IF NOT EXISTS products (
     description TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS contacts (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant_id  TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    phone      TEXT,
+    email      TEXT,
+    notes      TEXT,
+    created_at REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS conversations (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     tenant_id     TEXT NOT NULL,
     customer_name TEXT NOT NULL,
+    contact_id    INTEGER,
     status        TEXT NOT NULL DEFAULT 'bot',   -- bot | waiting_staff | staff | closed
     created_at    REAL NOT NULL,
     updated_at    REAL NOT NULL
@@ -91,9 +102,13 @@ def init_db(reset: bool = False) -> None:
     try:
         if reset:
             for t in ("handoffs", "messages", "conversations", "chunks",
-                      "documents", "products", "tenants"):
+                      "documents", "products", "contacts", "tenants"):
                 conn.execute(f"DROP TABLE IF EXISTS {t}")
         conn.executescript(SCHEMA)
+        # Lightweight migration: add contact_id to an older conversations table.
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(conversations)").fetchall()]
+        if "contact_id" not in cols:
+            conn.execute("ALTER TABLE conversations ADD COLUMN contact_id INTEGER")
         conn.commit()
     finally:
         conn.close()
@@ -117,16 +132,188 @@ def list_tenants() -> list[dict]:
 
 
 # ----------------------------------------------------------------------
-# Conversations & messages (always tenant-scoped)
+# Supplier onboarding: create a tenant and upload its documents / catalog
 # ----------------------------------------------------------------------
-def create_conversation(tenant_id: str, customer_name: str) -> int:
+def create_tenant(tenant_id: str, name: str) -> dict:
+    """Create a new supplier (tenant). Idempotent: returns created=False if it exists."""
+    conn = get_conn()
+    try:
+        if conn.execute("SELECT 1 FROM tenants WHERE id = ?", (tenant_id,)).fetchone():
+            return {"id": tenant_id, "name": name, "created": False}
+        conn.execute("INSERT INTO tenants (id, name) VALUES (?, ?)", (tenant_id, name))
+        conn.commit()
+        return {"id": tenant_id, "name": name, "created": True}
+    finally:
+        conn.close()
+
+
+def add_document(tenant_id: str, title: str, source: str, body: str) -> dict:
+    """Store an approved document and index it per tenant.
+
+    The body is split on blank lines into chunks (same as the seed), so the
+    TF-IDF index picks it up automatically on the next query.
+    """
     now = time.time()
     conn = get_conn()
     try:
         cur = conn.execute(
-            "INSERT INTO conversations (tenant_id, customer_name, status, created_at, updated_at)"
-            " VALUES (?, ?, 'bot', ?, ?)",
-            (tenant_id, customer_name, now, now),
+            "INSERT INTO documents (tenant_id, title, source, created_at) VALUES (?, ?, ?, ?)",
+            (tenant_id, title, source, now),
+        )
+        doc_id = cur.lastrowid
+        n = 0
+        for ord_, para in enumerate(p.strip() for p in body.split("\n\n")):
+            if para:
+                conn.execute(
+                    "INSERT INTO chunks (tenant_id, document_id, ord, text) VALUES (?, ?, ?, ?)",
+                    (tenant_id, doc_id, ord_, para),
+                )
+                n += 1
+        conn.commit()
+        return {"document_id": int(doc_id), "chunks": n}
+    finally:
+        conn.close()
+
+
+def add_product(tenant_id: str, sku: str, name: str, category: str,
+                price: float, stock: int, unit: str, description: str) -> dict:
+    """Add one catalog item for a tenant."""
+    conn = get_conn()
+    try:
+        cur = conn.execute(
+            "INSERT INTO products (tenant_id, sku, name, category, price, stock, unit, description)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (tenant_id, sku, name, category, float(price), int(stock), unit, description),
+        )
+        conn.commit()
+        return {"id": int(cur.lastrowid), "sku": sku}
+    finally:
+        conn.close()
+
+
+def count_documents(tenant_id: str) -> int:
+    conn = get_conn()
+    try:
+        return int(conn.execute(
+            "SELECT COUNT(*) FROM documents WHERE tenant_id = ?", (tenant_id,)
+        ).fetchone()[0])
+    finally:
+        conn.close()
+
+
+def tenant_summary(tenant_id: str) -> dict:
+    """Counts of what a tenant has, for the onboarding/admin page."""
+    conn = get_conn()
+    try:
+        def c(sql):
+            return int(conn.execute(sql, (tenant_id,)).fetchone()[0])
+        return {
+            "tenant_id": tenant_id,
+            "documents": c("SELECT COUNT(*) FROM documents WHERE tenant_id = ?"),
+            "chunks": c("SELECT COUNT(*) FROM chunks WHERE tenant_id = ?"),
+            "products": c("SELECT COUNT(*) FROM products WHERE tenant_id = ?"),
+            "contacts": c("SELECT COUNT(*) FROM contacts WHERE tenant_id = ?"),
+            "conversations": c("SELECT COUNT(*) FROM conversations WHERE tenant_id = ?"),
+        }
+    finally:
+        conn.close()
+
+
+# ----------------------------------------------------------------------
+# Contact records (basic CRM, tenant-scoped)
+# ----------------------------------------------------------------------
+def _find_or_create_contact(conn: sqlite3.Connection, tenant_id: str, name: str,
+                            phone: Optional[str] = None, email: Optional[str] = None) -> int:
+    row = conn.execute(
+        "SELECT id FROM contacts WHERE tenant_id = ? AND LOWER(name) = LOWER(?)",
+        (tenant_id, name),
+    ).fetchone()
+    if row:
+        cid = int(row["id"])
+        if phone or email:
+            conn.execute(
+                "UPDATE contacts SET phone = COALESCE(?, phone), email = COALESCE(?, email) WHERE id = ?",
+                (phone or None, email or None, cid),
+            )
+        return cid
+    cur = conn.execute(
+        "INSERT INTO contacts (tenant_id, name, phone, email, notes, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (tenant_id, name, phone or None, email or None, None, time.time()),
+    )
+    return int(cur.lastrowid)
+
+
+def get_contact(tenant_id: str, contact_id: int) -> Optional[dict]:
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT * FROM contacts WHERE id = ? AND tenant_id = ?", (contact_id, tenant_id)
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def list_contacts(tenant_id: str) -> list[dict]:
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT c.*, "
+            "(SELECT COUNT(*) FROM conversations v WHERE v.contact_id = c.id) AS conversations "
+            "FROM contacts c WHERE c.tenant_id = ? ORDER BY c.name",
+            (tenant_id,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def update_contact(tenant_id: str, contact_id: int, phone: str = "",
+                   email: str = "", notes: str = "") -> Optional[dict]:
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM contacts WHERE id = ? AND tenant_id = ?", (contact_id, tenant_id)
+        ).fetchone()
+        if not row:
+            return None
+        conn.execute(
+            "UPDATE contacts SET phone = ?, email = ?, notes = ? WHERE id = ? AND tenant_id = ?",
+            (phone or None, email or None, notes or None, contact_id, tenant_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return get_contact(tenant_id, contact_id)
+
+
+def get_contact_for_conversation(tenant_id: str, conversation_id: int) -> Optional[dict]:
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT c.* FROM contacts c "
+            "JOIN conversations v ON v.contact_id = c.id "
+            "WHERE v.id = ? AND v.tenant_id = ?",
+            (conversation_id, tenant_id),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+# ----------------------------------------------------------------------
+# Conversations & messages (always tenant-scoped)
+# ----------------------------------------------------------------------
+def create_conversation(tenant_id: str, customer_name: str,
+                        phone: Optional[str] = None, email: Optional[str] = None) -> int:
+    now = time.time()
+    conn = get_conn()
+    try:
+        contact_id = _find_or_create_contact(conn, tenant_id, customer_name, phone, email)
+        cur = conn.execute(
+            "INSERT INTO conversations (tenant_id, customer_name, contact_id, status, created_at, updated_at)"
+            " VALUES (?, ?, ?, 'bot', ?, ?)",
+            (tenant_id, customer_name, contact_id, now, now),
         )
         conn.commit()
         return int(cur.lastrowid)

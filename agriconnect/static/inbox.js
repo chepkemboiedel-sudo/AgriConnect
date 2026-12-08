@@ -11,6 +11,11 @@ const api = {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tenant, staff_name, text })
     }).then(r => r.json()),
+  contact: (cid, tenant, phone, email, notes) =>
+    fetch(`/api/inbox/${cid}/contact`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tenant, phone, email, notes })
+    }).then(r => r.json()),
 };
 
 let state = { tenant: null, cid: null, poll: null };
@@ -60,13 +65,29 @@ async function openConvo(cid) {
   }
   const reason = d.handoff_reason ? `<div class="reason" style="margin-bottom:8px">Reason: ${esc(REASON_LABEL[d.handoff_reason] || d.handoff_reason)}</div>` : "";
 
+  const ct = d.contact || {};
+  const contact = `
+    <div class="evidence" style="border-style:solid">
+      <h4>Contact record</h4>
+      <div class="row">
+        <input class="text" id="cPhone" placeholder="Phone" value="${esc(ct.phone)}" />
+        <input class="text" id="cEmail" placeholder="Email" value="${esc(ct.email)}" />
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input class="text" id="cNotes" placeholder="Notes (e.g. repeat customer, prefers WhatsApp)" value="${esc(ct.notes)}" />
+        <button class="btn secondary" id="saveContactBtn">Save</button>
+      </div>
+      <div class="hint" id="contactMsg"></div>
+    </div>`;
+
   $("detail").innerHTML = `
     <div class="row" style="justify-content:space-between">
       <h2 style="margin:0">${esc(d.conversation.customer_name)}</h2>
       <span class="badge">${esc(d.conversation.status)}</span>
     </div>
     ${reason}
-    <div id="thread" style="max-height:44vh;overflow-y:auto;margin-top:10px">${msgs}</div>
+    ${contact}
+    <div id="thread" style="max-height:38vh;overflow-y:auto;margin-top:10px">${msgs}</div>
     ${evidence}
     <div class="row" style="margin-top:10px">
       <input class="text" id="reply" placeholder="Reply to the customer as staff…" />
@@ -74,6 +95,7 @@ async function openConvo(cid) {
     </div>`;
   $("replyBtn").onclick = sendReply;
   $("reply").addEventListener("keydown", e => { if (e.key === "Enter") sendReply(); });
+  $("saveContactBtn").onclick = saveContact;
   const t = $("thread"); t.scrollTop = t.scrollHeight;
 }
 
@@ -85,6 +107,18 @@ async function sendReply() {
   await api.reply(state.cid, state.tenant, $("staffName").value.trim() || "Staff", text);
   await openConvo(state.cid);
   await loadList();
+}
+
+async function saveContact() {
+  if (!state.cid) return;
+  const el = $("contactMsg");
+  try {
+    await api.contact(state.cid, state.tenant, $("cPhone").value.trim(),
+      $("cEmail").value.trim(), $("cNotes").value.trim());
+    el.textContent = "Contact saved."; el.style.color = "var(--forest)";
+  } catch (e) {
+    el.textContent = "Could not save contact."; el.style.color = "#9a3b2f";
+  }
 }
 
 async function init() {

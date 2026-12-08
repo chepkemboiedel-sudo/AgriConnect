@@ -9,6 +9,7 @@ measured token usage at gpt-4o-mini rates. Writes agriconnect/data/eval_results.
 """
 from __future__ import annotations
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -114,7 +115,59 @@ def _print(report: dict) -> None:
         print(" usage is priced at gpt-4o-mini published rates.)")
 
 
+def _got(result: dict) -> str:
+    """Describe what the agent actually did, for a failing-case hint."""
+    if result["handoff"]:
+        return "handoff"
+    if result["abstained"]:
+        return "abstain"
+    return "answer"
+
+
+def print_cases(mode: str = "full") -> None:
+    """Print every benchmark case with PASS / FAIL for one configuration.
+
+        python -m agriconnect.evaluate --cases [mode]
+
+    Shows the individual tests (passing and failing) behind the accuracy table.
+    """
+    db.init_db(reset=False)
+    if not db.list_tenants():
+        raise SystemExit("No data. Seed first:  python -m agriconnect.seed")
+
+    print(f"\nPer-case results  |  configuration: {MODE_LABELS.get(mode, mode)}  "
+          f"({len(CASES)} tests)\n")
+    passed = 0
+    last_slice = None
+    for case in CASES:
+        if case["slice"] != last_slice:
+            last_slice = case["slice"]
+            print(f"\n  [{last_slice}]")
+        result = agent.respond(case["tenant"], case["question"], mode=mode)
+        ok = score(result, case)
+        passed += ok
+        tag = "PASS" if ok else "FAIL"
+        line = f"    {tag}  {case['id']:<4} {case['question'][:62]}"
+        if not ok:
+            line += f"   <- expected {case['outcome']}, got {_got(result)}"
+        print(line)
+
+    total = len(CASES)
+    print(f"\n  {passed}/{total} passed, {total - passed} failed  "
+          f"({round(100 * passed / total)}% in the '{mode}' configuration).")
+    if total - passed:
+        print("  (Failures are expected in weaker configurations and on the 'hard' "
+              "stress slice - that contrast is the point.)")
+
+
 def main() -> None:
+    args = sys.argv[1:]
+    if args and args[0] in ("--cases", "cases"):
+        mode = args[1] if len(args) > 1 else "full"
+        if mode not in agent.MODES:
+            raise SystemExit(f"Unknown mode '{mode}'. Choose from: {', '.join(agent.MODES)}")
+        print_cases(mode)
+        return
     report = run()
     RESULTS_PATH.write_text(json.dumps(report, indent=2), encoding="utf-8")
     _print(report)

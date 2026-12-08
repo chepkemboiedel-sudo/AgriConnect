@@ -67,6 +67,34 @@ class StaffReply(BaseModel):
     text: str
 
 
+class NewTenant(BaseModel):
+    id: str
+    name: str
+
+
+class NewDocument(BaseModel):
+    title: str
+    source: str = "uploaded"
+    body: str
+
+
+class NewProduct(BaseModel):
+    sku: str
+    name: str
+    category: str = "General"
+    price: float = 0.0
+    stock: int = 0
+    unit: str = "unit"
+    description: str = ""
+
+
+class ContactUpdate(BaseModel):
+    tenant: str
+    phone: str = ""
+    email: str = ""
+    notes: str = ""
+
+
 # ---------------------------------------------------------------------------
 # API
 # ---------------------------------------------------------------------------
@@ -96,6 +124,46 @@ def eval_results() -> dict:
     data = json.loads(path.read_text(encoding="utf-8"))
     data["available"] = True
     return data
+
+
+# ---- Supplier onboarding: create tenant + upload documents / catalog --------
+@app.post("/api/tenants")
+def create_tenant(body: NewTenant) -> dict:
+    tid = body.id.strip().lower().replace(" ", "-")
+    name = body.name.strip()
+    if not tid or not name:
+        raise HTTPException(status_code=400, detail="Tenant id and name are required")
+    return db.create_tenant(tid, name)
+
+
+@app.get("/api/tenants/{tenant}/summary")
+def tenant_summary(tenant: str) -> dict:
+    tenant = require_tenant(tenant)
+    return db.tenant_summary(tenant)
+
+
+@app.post("/api/tenants/{tenant}/documents")
+def upload_document(tenant: str, body: NewDocument) -> dict:
+    tenant = require_tenant(tenant)
+    if not body.title.strip() or not body.body.strip():
+        raise HTTPException(status_code=400, detail="Document title and body are required")
+    return db.add_document(tenant, body.title.strip(), body.source.strip() or "uploaded", body.body)
+
+
+@app.post("/api/tenants/{tenant}/products")
+def upload_product(tenant: str, body: NewProduct) -> dict:
+    tenant = require_tenant(tenant)
+    if not body.sku.strip() or not body.name.strip():
+        raise HTTPException(status_code=400, detail="Product SKU and name are required")
+    return db.add_product(tenant, body.sku.strip(), body.name.strip(),
+                          body.category.strip() or "General", body.price, body.stock,
+                          body.unit.strip() or "unit", body.description.strip())
+
+
+@app.get("/api/tenants/{tenant}/contacts")
+def list_contacts(tenant: str) -> list[dict]:
+    tenant = require_tenant(tenant)
+    return db.list_contacts(tenant)
 
 
 @app.post("/api/conversations")
@@ -150,7 +218,20 @@ def inbox_detail(conversation_id: int, tenant: str) -> dict:
         "messages": messages,
         "handoff_reason": reason,
         "assistant_evidence": context_sources,
+        "contact": db.get_contact_for_conversation(tenant, conversation_id),
     }
+
+
+@app.post("/api/inbox/{conversation_id}/contact")
+def update_contact(conversation_id: int, body: ContactUpdate) -> dict:
+    """Staff updates the customer's contact record (phone / email / notes)."""
+    tenant = require_tenant(body.tenant)
+    require_conversation(tenant, conversation_id)
+    contact = db.get_contact_for_conversation(tenant, conversation_id)
+    if not contact:
+        raise HTTPException(status_code=404, detail="No contact for this conversation")
+    updated = db.update_contact(tenant, contact["id"], body.phone, body.email, body.notes)
+    return {"contact": updated}
 
 
 @app.post("/api/inbox/{conversation_id}/reply")
@@ -185,6 +266,11 @@ def inbox_ui() -> FileResponse:
 @app.get("/metrics")
 def metrics_ui() -> FileResponse:
     return FileResponse(STATIC / "metrics.html")
+
+
+@app.get("/admin")
+def admin_ui() -> FileResponse:
+    return FileResponse(STATIC / "admin.html")
 
 
 app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")

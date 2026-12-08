@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AgriConnect AI — Admin / Onboarding</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    .field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 150px; }
+    .field label { font-size: 12px; color: var(--gray); font-weight: 600; }
+    .field input, .field textarea, .field select {
+      padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); font-size: 14px; font-family: inherit;
+    }
+    .field textarea { min-height: 120px; resize: vertical; }
+    .ok { color: var(--forest); font-weight: 600; font-size: 13px; }
+    .err { color: #9a3b2f; font-weight: 600; font-size: 13px; }
+    .step { display:inline-block; background: var(--moss); color: var(--forest-d); font-weight:700; border-radius:20px; padding:2px 10px; font-size:13px; margin-right:6px; }
+  </style>
+</head>
+<body>
+  <header class="app">
+    <div class="brand">AgriConnect AI <small>admin / onboarding</small></div>
+    <div class="spacer"></div>
+    <a class="link" href="/" target="_blank" rel="noopener">Customer chat ↗</a>
+    <a class="link" href="/inbox" target="_blank" rel="noopener">Staff inbox ↗</a>
+    <a class="link" href="/metrics" target="_blank" rel="noopener">Metrics ↗</a>
+  </header>
+
+  <div class="wrap">
+    <p class="muted">Onboard a new supplier and upload their approved documents and catalog.
+      Documents are chunked and indexed per tenant automatically — no code changes per supplier.</p>
+
+    <div class="card">
+      <h2><span class="step">1</span> Create a supplier (tenant)</h2>
+      <div class="row">
+        <div class="field"><label>Tenant ID (short, e.g. sunrise-agro)</label><input id="tId" placeholder="sunrise-agro" /></div>
+        <div class="field"><label>Display name</label><input id="tName" placeholder="Sunrise Agrovet" /></div>
+        <button class="btn" id="createTenantBtn">Create</button>
+      </div>
+      <div class="hint" id="tMsg"></div>
+    </div>
+
+    <div class="card">
+      <h2><span class="step">2</span> Upload an approved document</h2>
+      <div class="row">
+        <div class="field"><label>Supplier</label><select id="docTenant" class="text"></select></div>
+        <div class="field"><label>Title</label><input id="docTitle" placeholder="Maize Planting Guide" /></div>
+        <div class="field"><label>Source (file / reference)</label><input id="docSource" placeholder="maize-guide.pdf" /></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div class="field"><label>Body — separate paragraphs with a blank line (each becomes a searchable chunk)</label>
+          <textarea id="docBody" placeholder="Hybrid maize should be planted at the onset of reliable rains...&#10;&#10;Recommended spacing is 75 cm between rows and 25 cm within the row..."></textarea></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="uploadDocBtn">Upload document</button>
+        <span class="hint" id="docMsg"></span></div>
+    </div>
+
+    <div class="card">
+      <h2><span class="step">3</span> Add a catalog item</h2>
+      <div class="row">
+        <div class="field"><label>Supplier</label><select id="prodTenant" class="text"></select></div>
+        <div class="field"><label>SKU</label><input id="pSku" placeholder="SA-SEED-001" /></div>
+        <div class="field"><label>Name</label><input id="pName" placeholder="Hybrid Maize Seed" /></div>
+        <div class="field"><label>Category</label><input id="pCat" placeholder="Seeds" /></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div class="field"><label>Price</label><input id="pPrice" type="number" step="0.01" placeholder="230" /></div>
+        <div class="field"><label>Stock</label><input id="pStock" type="number" placeholder="120" /></div>
+        <div class="field"><label>Unit</label><input id="pUnit" placeholder="2kg bag" /></div>
+        <div class="field"><label>Description</label><input id="pDesc" placeholder="Drought-tolerant hybrid maize seed." /></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="addProdBtn">Add product</button>
+        <span class="hint" id="prodMsg"></span></div>
+    </div>
+
+    <div class="card">
+      <h2>Current suppliers</h2>
+      <div id="summary"><p class="muted">Loading…</p></div>
+    </div>
+  </div>
+
+  <script src="/static/admin.js"></script>
+</body>
+</html>
