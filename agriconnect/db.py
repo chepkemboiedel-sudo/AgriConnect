@@ -346,6 +346,27 @@ def set_conversation_status(tenant_id: str, conversation_id: int, status: str) -
         conn.close()
 
 
+def resolve_conversation(tenant_id: str, conversation_id: int) -> None:
+    """Mark a conversation solved: close it and flag its handoff(s) resolved.
+    Closed conversations drop off the staff inbox queue; the resolved flag on
+    the handoff feeds resolution metrics."""
+    conn = get_conn()
+    try:
+        conn.execute(
+            "UPDATE conversations SET status = 'closed', updated_at = ?"
+            " WHERE id = ? AND tenant_id = ?",
+            (time.time(), conversation_id, tenant_id),
+        )
+        conn.execute(
+            "UPDATE handoffs SET resolved = 1"
+            " WHERE conversation_id = ? AND tenant_id = ?",
+            (conversation_id, tenant_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def add_message(tenant_id: str, conversation_id: int, role: str, text: str,
                 meta: Optional[dict] = None) -> dict:
     now = time.time()

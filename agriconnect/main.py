@@ -95,6 +95,10 @@ class ContactUpdate(BaseModel):
     notes: str = ""
 
 
+class ResolveConversation(BaseModel):
+    tenant: str
+
+
 # ---------------------------------------------------------------------------
 # API
 # ---------------------------------------------------------------------------
@@ -245,6 +249,15 @@ def inbox_reply(conversation_id: int, body: StaffReply) -> dict:
                          meta={"staff_name": body.staff_name})
     db.set_conversation_status(tenant, conversation_id, "staff")
     return {"reply": msg, "status": "staff"}
+
+
+@app.post("/api/inbox/{conversation_id}/resolve")
+def inbox_resolve(conversation_id: int, body: ResolveConversation) -> dict:
+    """Staff marks a solved conversation resolved; it closes and leaves the queue."""
+    tenant = require_tenant(body.tenant)
+    require_conversation(tenant, conversation_id)
+    db.resolve_conversation(tenant, conversation_id)
+    return {"status": "closed", "resolved": True}
 
 
 # ---------------------------------------------------------------------------

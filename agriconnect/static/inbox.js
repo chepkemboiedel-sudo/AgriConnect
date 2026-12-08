@@ -16,7 +16,17 @@ const api = {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tenant, phone, email, notes })
     }).then(r => r.json()),
+  resolve: (cid, tenant) =>
+    fetch(`/api/inbox/${cid}/resolve`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tenant })
+    }).then(r => r.json()),
 };
+
+const EMPTY_DETAIL = `<div class="empty-detail"><div class="empty-icon">✳</div>` +
+  `<h2>Your inbox, in sync</h2><p>Select a conversation to read the full thread, ` +
+  `review what the assistant checked, and reply to the customer.</p>` +
+  `<span class="empty-status"><i></i> Ready for your reply</span></div>`;
 
 let state = { tenant: null, cid: null, poll: null };
 const $ = id => document.getElementById(id);
@@ -92,10 +102,12 @@ async function openConvo(cid) {
     <div class="row" style="margin-top:10px">
       <input class="text" id="reply" placeholder="Reply to the customer as staff…" />
       <button class="btn" id="replyBtn">Send as staff</button>
+      <button class="btn secondary" id="resolveBtn" title="Close this conversation and remove it from the queue">Mark resolved ✓</button>
     </div>`;
   $("replyBtn").onclick = sendReply;
   $("reply").addEventListener("keydown", e => { if (e.key === "Enter") sendReply(); });
   $("saveContactBtn").onclick = saveContact;
+  $("resolveBtn").onclick = resolveConvo;
   const t = $("thread"); t.scrollTop = t.scrollHeight;
 }
 
@@ -106,6 +118,14 @@ async function sendReply() {
   input.value = "";
   await api.reply(state.cid, state.tenant, $("staffName").value.trim() || "Staff", text);
   await openConvo(state.cid);
+  await loadList();
+}
+
+async function resolveConvo() {
+  if (!state.cid) return;
+  try { await api.resolve(state.cid, state.tenant); } catch (e) { return; }
+  state.cid = null;
+  $("detail").innerHTML = EMPTY_DETAIL;
   await loadList();
 }
 
