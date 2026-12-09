@@ -1,0 +1,11 @@
+.git
+.env
+__pycache__/
+*.pyc
+agriconnect/data/*.db
+*.pptx
+*.pdf
+*.mp4
+*.docx
+*.md
+!README.md

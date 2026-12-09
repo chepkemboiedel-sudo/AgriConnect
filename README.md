@@ -37,9 +37,31 @@ To reset the data to a clean state before recording: `python -m agriconnect.seed
 ### Optional: use a real LLM
 The app runs **fully offline** by default (local TF-IDF retrieval + extractive,
 cited answers). To have answers written by a model instead, copy `.env.example`
-to `.env` and add your own `OPENAI_API_KEY`. Nothing else changes; the provider
-chip in the header switches from `local` to `openai`. Your key stays in `.env`
-(git-ignored) and is only sent to the provider you choose.
+to `.env` and add a key:
+
+- **Google Gemini (free tier)** — get a key at
+  [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey) and set
+  `GEMINI_API_KEY=...`. Default model: `gemini-3.5-flash-lite` (override with
+  `AGRI_GEMINI_MODEL`). Gemini is called over plain HTTPS — no extra package.
+- **OpenAI** — set `OPENAI_API_KEY=...` (and `pip install openai`).
+
+The provider is auto-detected from whichever key is present (Gemini wins if both
+are set); force one with `AGRI_PROVIDER=local|openai|gemini`. The provider chip
+in the header reflects the choice. Your key stays in `.env` (git-ignored) and is
+only sent to the provider you choose.
+
+### Deploy it (free hosting)
+The app is a single process, so it hosts anywhere that runs a Python web service.
+
+- **Render (easiest):** push to GitHub, then on render.com choose
+  **New → Blueprint** and pick the repo — [`render.yaml`](render.yaml) configures a
+  free web service. Paste your `GEMINI_API_KEY` when prompted (stored as a secret).
+- **Any Docker host** (Hugging Face Spaces, Fly.io, Cloud Run, Railway): build the
+  included [`Dockerfile`](Dockerfile). Set `GEMINI_API_KEY` in the host's env; the
+  app listens on `$PORT` (default 8000) and seeds its sample data on first boot.
+
+On free tiers the SQLite file is ephemeral — that's fine here: the app re-seeds the
+demo tenants, catalog and documents automatically on each cold start.
 
 ---
 

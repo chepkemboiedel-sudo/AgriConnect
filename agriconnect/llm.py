@@ -9,13 +9,28 @@ Both paths cite sources and never answer beyond the provided evidence, which
 is exactly the behaviour the proposal commits to measuring.
 """
 from __future__ import annotations
+import json
 import re
+import urllib.request
 from typing import Optional
 
 from . import config
 from .retrieval import tokenize
 
 _SENT_RE = re.compile(r"(?<=[.!?])\s+")
+
+_GROUNDING_SYSTEM = (
+    "You are AgriConnect, a support assistant for an agricultural input "
+    "supplier. Answer the customer ONLY using the numbered sources below. "
+    "Cite sources inline like [1]. If the sources do not contain the "
+    "answer, reply exactly: INSUFFICIENT_EVIDENCE. Keep it to 2-3 sentences."
+)
+
+
+def _sources_block(sources: list[dict]) -> str:
+    return "\n\n".join(
+        f"[{i+1}] {s['title']}\n{s['text']}" for i, s in enumerate(sources)
+    )
 
 
 def _extractive_answer(question: str, sources: list[dict]) -> str:
@@ -53,26 +68,51 @@ def _openai_answer(question: str, sources: list[dict]) -> Optional[str]:
         return None
     try:
         client = OpenAI(api_key=config.OPENAI_API_KEY)
-        context = "\n\n".join(
-            f"[{i+1}] {s['title']}\n{s['text']}" for i, s in enumerate(sources)
-        )
-        system = (
-            "You are AgriConnect, a support assistant for an agricultural input "
-            "supplier. Answer the customer ONLY using the numbered sources below. "
-            "Cite sources inline like [1]. If the sources do not contain the "
-            "answer, reply exactly: INSUFFICIENT_EVIDENCE. Keep it to 2-3 sentences."
-        )
+        context = _sources_block(sources)
         resp = client.chat.completions.create(
             model=config.CHAT_MODEL,
             temperature=0,
             messages=[
-                {"role": "system", "content": system},
+                {"role": "system", "content": _GROUNDING_SYSTEM},
                 {"role": "user", "content": f"Sources:\n{context}\n\nQuestion: {question}"},
             ],
         )
         return resp.choices[0].message.content.strip()
     except Exception as exc:  # network/key/quota problems -> fall back gracefully
         print(f"[llm] OpenAI call failed, using local answer: {exc}")
+        return None
+
+
+def _gemini_answer(question: str, sources: list[dict]) -> Optional[str]:
+    """Call Gemini (Google AI Studio) over plain HTTPS — no SDK dependency.
+
+    Grounding is enforced in the prompt, exactly like the OpenAI path. Any
+    network/key/quota error falls back to the local extractive answer.
+    """
+    try:
+        context = _sources_block(sources)
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{config.GEMINI_MODEL}:generateContent?key={config.GEMINI_API_KEY}"
+        )
+        payload = {
+            "system_instruction": {"parts": [{"text": _GROUNDING_SYSTEM}]},
+            "contents": [
+                {"role": "user",
+                 "parts": [{"text": f"Sources:\n{context}\n\nQuestion: {question}"}]}
+            ],
+            "generationConfig": {"temperature": 0, "maxOutputTokens": 300},
+        }
+        req = urllib.request.Request(
+            url, data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"}, method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        parts = data["candidates"][0]["content"]["parts"]
+        return "".join(p.get("text", "") for p in parts).strip() or None
+    except Exception as exc:  # network/key/quota/safety-block -> graceful fallback
+        print(f"[llm] Gemini call failed, using local answer: {exc}")
         return None
 
 
@@ -91,6 +131,11 @@ def grounded_answer(question: str, sources: list[dict]) -> dict:
         if ans is not None:
             insufficient = "INSUFFICIENT_EVIDENCE" in ans
             return {"text": ans, "provider": "openai", "insufficient": insufficient}
+    elif config.PROVIDER == "gemini":
+        ans = _gemini_answer(question, sources)
+        if ans is not None:
+            insufficient = "INSUFFICIENT_EVIDENCE" in ans
+            return {"text": ans, "provider": "gemini", "insufficient": insufficient}
     # local / fallback
     if not sources:
         return {"text": "I don't have approved information to answer that.",

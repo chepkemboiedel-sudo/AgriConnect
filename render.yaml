@@ -1,0 +1,18 @@
+# Render.com blueprint — deploy AgriConnect AI on the free tier.
+# 1. Push this repo to GitHub.
+# 2. On render.com: New -> Blueprint -> pick this repo.
+# 3. When prompted, paste your GEMINI_API_KEY (kept as a secret, never in git).
+services:
+  - type: web
+    name: agriconnect-ai
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn agriconnect.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.6"
+      - key: GEMINI_API_KEY
+        sync: false          # you enter this in the Render dashboard
+      - key: AGRI_PROVIDER
+        value: gemini

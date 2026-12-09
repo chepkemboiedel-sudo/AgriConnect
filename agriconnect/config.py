@@ -31,10 +31,25 @@ def _load_dotenv() -> None:
 
 _load_dotenv()
 
-# --- LLM provider (auto-detected) ---
+# --- LLM provider (auto-detected; override with AGRI_PROVIDER) ---
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
+# Gemini (Google AI Studio) has a free tier. Accept either env name.
+GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY", "")
+                  or os.environ.get("GOOGLE_API_KEY", "")).strip()
 CHAT_MODEL = os.environ.get("AGRI_CHAT_MODEL", "gpt-4o-mini")
-PROVIDER = "openai" if OPENAI_API_KEY else "local"
+GEMINI_MODEL = os.environ.get("AGRI_GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+# Precedence: an explicit AGRI_PROVIDER wins; otherwise detect from whichever
+# key is present; otherwise run fully offline (local extractive answers).
+_forced = os.environ.get("AGRI_PROVIDER", "").strip().lower()
+if _forced in ("local", "openai", "gemini"):
+    PROVIDER = _forced
+elif GEMINI_API_KEY:
+    PROVIDER = "gemini"
+elif OPENAI_API_KEY:
+    PROVIDER = "openai"
+else:
+    PROVIDER = "local"
 
 # --- Retrieval / agent behaviour ---
 RETRIEVAL_TOP_K = int(os.environ.get("AGRI_TOP_K", "3"))

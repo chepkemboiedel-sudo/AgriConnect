@@ -15,14 +15,23 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import agent, config, db
+from . import agent, config, db, seed
 
 app = FastAPI(title="AgriConnect AI", version="0.1.0")
 
 
 @app.on_event("startup")
 def _ensure_db() -> None:
+    """Create tables, and seed sample data if the database is empty.
+
+    Seeding on startup means a hosted deploy (where the app is started with
+    ``uvicorn agriconnect.main:app`` rather than ``python -m agriconnect``)
+    comes up with the demo tenants, catalog and documents already in place.
+    """
     db.init_db(reset=False)
+    if not db.list_tenants():
+        print("Empty database - seeding sample data...")
+        seed.seed()
 
 
 # ---------------------------------------------------------------------------
